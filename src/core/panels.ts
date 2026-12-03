@@ -14,8 +14,29 @@ export interface WeatherSnapshot {
     isDaytime?: boolean;
     high?: number;
     low?: number;
+    current?: WeatherObservation;
+    days?: ForecastDay[];
   } | null;
 }
+
+export interface WeatherObservation {
+  temperature: number;
+  shortForecast: string;
+  isDaytime?: boolean;
+  observedAt: string;
+}
+
+export interface ForecastDay {
+  date: string;
+  shortForecast?: string;
+  high?: number;
+  low?: number;
+}
+
+export const WEATHER_OVERVIEW_SECONDS = 5;
+export const WEATHER_FORECAST_SECONDS = 10;
+
+export const MAX_WEATHER_OBSERVATION_AGE_MS = 2 * 3600_000;
 
 export interface WeatherAlert {
   id: string;
@@ -79,6 +100,8 @@ export function buildPanels(config: RuntimeConfig, weather: WeatherSnapshot, spo
 
   const forecastTime = weather.forecastObservedAt ?? createdAt;
   if (weather.forecast && Date.parse(forecastTime) + 900_000 > now.getTime()) {
+    const { current, ...forecast } = weather.forecast;
+    const freshCurrent = current && now.getTime() - Date.parse(current.observedAt) < MAX_WEATHER_OBSERVATION_AGE_MS;
     panels.push({
       id: "forecast",
       kind: "forecast",
@@ -88,7 +111,7 @@ export function buildPanels(config: RuntimeConfig, weather: WeatherSnapshot, spo
       createdAt: forecastTime,
       ttlSeconds: 900,
       expiresAt: addSeconds(new Date(forecastTime), 900),
-      payload: weather.forecast,
+      payload: freshCurrent ? { ...forecast, current } : forecast,
     });
   }
 

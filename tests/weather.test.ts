@@ -8,6 +8,17 @@ describe("weather display semantics", () => {
     expect(weatherDisplay({})).toMatchObject({ temp: "--F", high: "HI --", low: "LO --", summary: "UNAVAILABLE", iconKind: "unknown" });
     expect(weatherDisplay({ temperature: 10000 }).temp).toBe("--F");
   });
+  it("fits featured temperatures and the degree unit on the native grid", () => {
+    const days = [{ date: "2026-06-28", high: 80 }];
+    for (const temperature of [0, -12, 102, -999, undefined]) {
+      const { featured } = weatherDisplay({ temperature, days });
+      expect(featured?.x).toBeGreaterThanOrEqual(25);
+      expect(featured!.x + featured!.rows[0]!.length).toBeLessThanOrEqual(63);
+      expect(featured!.y + featured!.rows.length).toBeLessThanOrEqual(24);
+      expect(featured!.rows[0]!.endsWith(".t.")).toBe(true);
+      expect(featured!.rows[5]!.endsWith("ttt")).toBe(true);
+    }
+  });
   it.each([
     ["Sunny", true, "sun"], ["Clear", false, "moon"], ["Mostly Clear", false, "partly-night"],
     ["Partly Cloudy", true, "partly"], ["Mostly Cloudy", true, "cloud"], ["Chance Rain Showers", true, "rain"],
@@ -27,7 +38,7 @@ describe("weather display semantics", () => {
   it("keeps all animation frames on the grid and missing-data artwork static", () => {
     for (const kind of ["sun", "moon", "partly", "partly-night", "cloud", "rain", "snow", "storm", "fog", "wind", "ice", "mix"] as const) {
       const frames = weatherIconFrames(kind);
-      expect(frames).toHaveLength(8);
+      expect(frames).toHaveLength(16);
       expect(frames).toEqual(weatherIconFrames(kind));
       expect(new Set(frames.map((rows) => rows.join(""))).size).toBeGreaterThan(1);
       for (const rows of frames) {
@@ -39,6 +50,51 @@ describe("weather display semantics", () => {
       }
     }
     expect(weatherIconFrames("unknown")).toHaveLength(1);
+  });
+  it("keeps rain falling straight down below the cloud in both sprite sizes", () => {
+    const shortForecast = "Rain Showers";
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    const views = [
+      { frames: display.iconFrames, cloudBottom: 9, firstDropX: 4 },
+      { frames: display.days[0]!.iconFrames, cloudBottom: 4, firstDropX: 3 },
+    ];
+    for (const { frames, cloudBottom, firstDropX } of views) {
+      expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom).join(""))).size).toBe(1);
+      expect(frames.every((frame) => frame.slice(cloudBottom).some((row) => /[bpr]/.test(row)))).toBe(true);
+      expect(frames[1]![cloudBottom + 1]![firstDropX]).toBe("b");
+      expect(frames[2]![cloudBottom + 2]![firstDropX]).toBe("b");
+      expect(frames[2]![cloudBottom + 1]![firstDropX]).toBe("p");
+      expect(frames[8]).toEqual(frames[0]);
+    }
+  });
+  it("flashes the storm bolt twice and lights the cloud base in both sprite sizes", () => {
+    const shortForecast = "Thunderstorms";
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    const views = [
+      { frames: display.iconFrames, cloudBottom: 9 },
+      { frames: display.days[0]!.iconFrames, cloudBottom: 4 },
+    ];
+    for (const { frames, cloudBottom } of views) {
+      const flashes = frames.flatMap((frame, index) => /[ts]/.test(frame.slice(cloudBottom).join("")) ? [index] : []);
+      expect(flashes).toEqual([1, 3]);
+      expect(frames[1]![cloudBottom - 1]).toContain("oso");
+      expect(frames[3]![cloudBottom - 1]).toContain("oso");
+      expect(frames[2]![cloudBottom - 1]).toBe(frames[0]![cloudBottom - 1]);
+      expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom - 1).join(""))).size).toBe(1);
+    }
+  });
+  it.each(["Sunny", "Partly Cloudy"])("animates only the tips of the rays for %s", (shortForecast) => {
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    for (const frames of [display.iconFrames, display.days[0]!.iconFrames]) {
+      const sprites = frames.map((frame) => frame.join(""));
+      expect(new Set(sprites.map((sprite) => sprite.replace(/[soh]/g, "x"))).size).toBe(1);
+      expect(new Set(sprites).size).toBe(3);
+      const bright = sprites[0]!;
+      const pulse = sprites.find((sprite) => sprite.includes("h"))!;
+      const dim = sprites.find((sprite) => sprite !== bright && !sprite.includes("h"))!;
+      expect(pulse.replaceAll("h", "s")).toBe(bright);
+      expect(pulse.replaceAll("h", "o")).toBe(dim);
+    }
   });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {
     expect(weatherDisplay({ shortForecast: "Slight Chance Thunderstorms" }).summary).toBe("STORM CHANCE");

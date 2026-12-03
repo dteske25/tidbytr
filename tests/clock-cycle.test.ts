@@ -137,6 +137,19 @@ describe("clock-led cycle", () => {
     expect(cycleRemainingMilliseconds(request(110))).toBe(5000);
     expect(choosePanel(request(115)).selectedPanelId).toBe("clock");
   });
+  it("returns to clock after one fifteen-second weather sequence", () => {
+    const daily = panels(30).map((panel) => panel.kind === "forecast" ? {
+      ...panel,
+      payload: { temperature: 72, shortForecast: "Sunny", days: [{ date: "2026-06-28", high: 72, low: 54 }] },
+    } : panel);
+    const forecast = daily.find((panel) => panel.kind === "forecast")!;
+    const timing = { ...policy, screenSeconds: 10 };
+    const state = recordShown(defaultSchedulerState(), forecast, after(30), timing);
+    const request = (seconds: number) => ({ panels: daily, state, now: after(seconds), policy: timing });
+    expect(choosePanel(request(44)).selectedPanelId).toBe("forecast");
+    expect(cycleRemainingMilliseconds(request(44))).toBe(1000);
+    expect(choosePanel(request(45)).selectedPanelId).toBe("clock");
+  });
   it("validates durations and migrates old policy objects into the new default mode", () => {
     expect(normalizeOptions({ screenPolicy: { minimumDwellSeconds: 40 } }).screenPolicy).toMatchObject({ mode: "clock-cycle", clockSeconds: 30, screenSeconds: 15, minimumDwellSeconds: 40 });
     expect(() => normalizeOptions({ screenPolicy: { clockSeconds: 20, screenSeconds: 30 } })).toThrow("longer");

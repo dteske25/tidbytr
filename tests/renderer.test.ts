@@ -295,6 +295,76 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
     }
   });
 
+  it("shows current conditions for five seconds and reveals the animated forecast during the next ten", async () => {
+    const payload = {
+      temperature: 25, shortForecast: "Snow",
+      current: { temperature: 0, shortForecast: "Light Snow", observedAt: "2026-06-28T11:45:00Z" },
+      days: [
+        { date: "2026-06-28", shortForecast: "Snow", high: 0, low: -999 },
+        { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 30 },
+        { date: "2026-06-30", shortForecast: "Sunny", high: 101, low: 14 },
+      ],
+    };
+    for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
+      const frame = await renderer.render(panel("forecast", payload), new Date("2026-06-28T12:00:00Z"), testConfig());
+      await validateDisplayFrame(frame);
+      const metadata = await sharp(frame.webp, { animated: true }).metadata();
+      const delays = metadata.delay!;
+      const pixels = await sharp(frame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
+      const overviewText = new Set<string>();
+      const forecastText = new Set<string>();
+      const transitionStarts: number[] = [];
+      const iconHashes = Array.from({ length: 3 }, () => new Set<string>());
+      let elapsed = 0;
+      const pageBytes = 64 * 32 * 4;
+      for (const [index, delay] of delays.entries()) {
+        const data = Buffer.from(pixels.subarray(index * pageBytes, (index + 1) * pageBytes));
+        const image = { data, width: 64, height: 32, channels: 4 };
+        expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
+        expect(litPixels(image, { x: 2, y: 5, width: 61, height: 1 })).toBe(61);
+        if (elapsed < 5000) {
+          expect(elapsed + delay).toBeLessThanOrEqual(5000);
+          expect(litPixels(image, { x: 25, y: 7, width: 38, height: 17 })).toBeGreaterThan(80);
+          expect(litPixels(image, { x: 2, y: 26, width: 52, height: 5 })).toBeGreaterThan(10);
+          for (let y = 7; y < 23; y++) data.fill(0, (y * 64 + 4) * 4, (y * 64 + 20) * 4);
+          overviewText.add(hash(data));
+        } else if (elapsed < 5625) {
+          transitionStarts.push(elapsed);
+          const firstDay = litPixels(image, { x: 2, y: 8, width: 5, height: 5 });
+          const secondDay = litPixels(image, { x: 2, y: 17, width: 5, height: 5 });
+          expect(firstDay > 0).toBe(elapsed >= 5375);
+          expect(secondDay > 0).toBe(elapsed >= 5500);
+          expect(litPixels(image, { x: 4, y: 6, width: 23, height: 17 })).toBeGreaterThan(5);
+        } else {
+          for (const top of [6, 15, 24]) {
+            for (const [x, width] of [[2, 11], [32, 15], [48, 15]] as const) {
+              expect(litPixels(image, { x, y: top + 2, width, height: 5 })).toBeGreaterThan(2);
+            }
+            expect(litPixels(image, { x: 16, y: top, width: 13, height: 8 })).toBeGreaterThan(5);
+          }
+          for (const [row, top] of [6, 15, 24].entries()) {
+            const iconRows = [];
+            for (let y = top; y < top + 8; y++) {
+              const start = (y * 64 + 16) * 4;
+              const end = start + 13 * 4;
+              iconRows.push(Buffer.from(data.subarray(start, end)));
+              data.fill(0, start, end);
+            }
+            iconHashes[row]!.add(hash(Buffer.concat(iconRows)));
+          }
+          forecastText.add(hash(data));
+        }
+        elapsed += delay;
+      }
+      expect(elapsed).toBe(15000);
+      expect(transitionStarts).toEqual([5000, 5125, 5250, 5375, 5500]);
+      expect(overviewText.size).toBe(1);
+      expect(forecastText.size).toBe(1);
+      expect([...overviewText]).not.toEqual([...forecastText]);
+      for (const icons of iconHashes) expect(icons.size).toBeGreaterThan(1);
+    }
+  });
+
   it("uses different actual artwork for sunny, rain, snow, and clear nights", async () => {
     const renderer = new PixletRenderer();
     const icons = [];
