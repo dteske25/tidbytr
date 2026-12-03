@@ -51,7 +51,7 @@ describe("weather display semantics", () => {
     }
     expect(weatherIconFrames("unknown")).toHaveLength(1);
   });
-  it("keeps rain falling below the cloud across the loop in both sprite sizes", () => {
+  it("keeps rain falling straight down below the cloud in both sprite sizes", () => {
     const shortForecast = "Rain Showers";
     const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
     const views = [
@@ -62,9 +62,25 @@ describe("weather display semantics", () => {
       expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom).join(""))).size).toBe(1);
       expect(frames.every((frame) => frame.slice(cloudBottom).some((row) => /[bpr]/.test(row)))).toBe(true);
       expect(frames[1]![cloudBottom + 1]![firstDropX]).toBe("b");
-      expect(frames[2]![cloudBottom + 2]![firstDropX - 1]).toBe("b");
+      expect(frames[2]![cloudBottom + 2]![firstDropX]).toBe("b");
       expect(frames[2]![cloudBottom + 1]![firstDropX]).toBe("p");
       expect(frames[8]).toEqual(frames[0]);
+    }
+  });
+  it("flashes the storm bolt twice and lights the cloud base in both sprite sizes", () => {
+    const shortForecast = "Thunderstorms";
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    const views = [
+      { frames: display.iconFrames, cloudBottom: 9 },
+      { frames: display.days[0]!.iconFrames, cloudBottom: 4 },
+    ];
+    for (const { frames, cloudBottom } of views) {
+      const flashes = frames.flatMap((frame, index) => /[ts]/.test(frame.slice(cloudBottom).join("")) ? [index] : []);
+      expect(flashes).toEqual([1, 3]);
+      expect(frames[1]![cloudBottom - 1]).toContain("oso");
+      expect(frames[3]![cloudBottom - 1]).toContain("oso");
+      expect(frames[2]![cloudBottom - 1]).toBe(frames[0]![cloudBottom - 1]);
+      expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom - 1).join(""))).size).toBe(1);
     }
   });
   it.each(["Sunny", "Partly Cloudy"])("animates only the tips of the rays for %s", (shortForecast) => {

@@ -143,10 +143,8 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
     if (kind === "rain") rainStreaks(stamp, step, [4, 9, 13], 9, 7);
     if (kind === "snow") flakes([3, 10], "w");
     if (kind === "storm") {
-      rainStreaks(stamp, step, [13], 9, 7);
-      const bolt = ["...ss", "..ss.", ".sss.", "..s..", ".s..."];
-      const color = step === 2 ? "s" : step === 1 || step === 3 ? "o" : "a";
-      stamp(bolt.map((row) => row.replaceAll("s", color)), 3, 9);
+      rainStreaks(stamp, step, [3, 12], 9, 7);
+      lightning(stamp, step, ["...xxx", "..xxx.", ".xxx..", "...x..", "..x...", ".x...."], 4, 9);
     }
     if (kind === "ice") flakes([4, 11], "m");
     if (kind === "mix") { rainStreaks(stamp, step, [5], 9, 7); flakes([10], "w"); }
@@ -169,9 +167,15 @@ function rainStreaks(stamp: ReturnType<typeof iconStamper>, step: number, lanes:
     const head = (step + lane * 3) % 8;
     for (const [distance, shade] of shades.entries()) {
       const row = head - distance;
-      if (row >= 0 && row < height) stamp([shade], x - Math.floor(row / 2), top + row);
+      if (row >= 0 && row < height) stamp([shade], x, top + row);
     }
   }
+}
+
+function lightning(stamp: ReturnType<typeof iconStamper>, step: number, bolt: string[], x: number, y: number): void {
+  const shade = step === 1 ? "t" : step === 3 ? "s" : step === 4 ? "o" : "a";
+  stamp(bolt.map((row) => row.replaceAll("x", shade)), x, y);
+  if (step === 1 || step === 3) stamp(["oso"], x + 2, y - 1);
 }
 
 const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
@@ -250,9 +254,14 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   } else if (kind === "partly-night") {
     stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
     stamp(["..ccc....", ".cwwwcc..", "cwwwwwwc.", ".dddddd.."], 3 + drift, 4);
-  } else if (kind === "rain") {
+  } else if (kind === "rain" || kind === "storm") {
     stamp(["....cccc....", "..ccwwwwcc..", ".cwwwwwwwwc.", "..dddddddd.."], 0, 0);
-    rainStreaks(stamp, step, [3, 7, 10], 4, 4);
+    if (kind === "storm") {
+      rainStreaks(stamp, step, [2, 10], 4, 4);
+      lightning(stamp, step, ["..xx", ".xx.", "..x.", ".x.."], 4, 4);
+    } else {
+      rainStreaks(stamp, step, [3, 7, 10], 4, 4);
+    }
   } else if (kind === "cloud") {
     stamp(forecastCloud, drift, 2);
   } else if (kind === "wind") {
@@ -263,11 +272,6 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   } else {
     stamp(forecastCloud, 0, 0);
     if (kind === "snow") { snow(2, 0, "w"); snow(8, 7, "w"); }
-    if (kind === "storm") {
-      const bolt = step === 2 ? "s" : step === 1 || step === 3 ? "o" : "a";
-      stamp(["..xx", ".xx.", "..x.", ".x.."].map((row) => row.replaceAll("x", bolt)), 4, 4);
-      rainStreaks(stamp, step + 2, [11], 5, 3);
-    }
     if (kind === "fog") stamp(["..dddd.dddd", "...........", "ddd.dddd..."], drift, 5);
     if (kind === "ice") { snow(2, 0, "m"); snow(8, 7, "m"); }
     if (kind === "mix") { rainStreaks(stamp, step, [4], 5, 3); snow(8, 7, "w"); }

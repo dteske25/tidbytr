@@ -29,7 +29,7 @@ const cases: Array<[string, ForecastDisplayInput]> = [
     current: { temperature: 68, shortForecast: "Rain Showers", isDaytime: true, observedAt: now.toISOString() },
     days: [
       { date: "2026-06-28", shortForecast: "Rain Showers", high: 79, low: 62 },
-      { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 85, low: 64 },
+      { date: "2026-06-29", shortForecast: "Thunderstorms", high: 78, low: 64 },
       { date: "2026-06-30", shortForecast: "Sunny", high: 90, low: 68 },
     ],
   }],
