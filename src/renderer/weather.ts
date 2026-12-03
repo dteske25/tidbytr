@@ -1,6 +1,6 @@
-import type { ForecastDay, WeatherObservation } from "../core/panels.js";
+import { WEATHER_FORECAST_SECONDS, WEATHER_OVERVIEW_SECONDS, type ForecastDay, type WeatherObservation } from "../core/panels.js";
 
-/** Native 16x16 weather art shared by Pixlet and Sharp. */
+/** Native weather art shared by Pixlet and Sharp. */
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
@@ -8,8 +8,8 @@ export const WEATHER_PALETTE: Record<string, string> = {
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
-const CURRENT_FRAME_COUNT = 4000 / WEATHER_FRAME_DELAY_MS;
-const FORECAST_FRAME_COUNT = 11000 / WEATHER_FRAME_DELAY_MS;
+const CURRENT_FRAME_COUNT = WEATHER_OVERVIEW_SECONDS * 1000 / WEATHER_FRAME_DELAY_MS;
+const FORECAST_FRAME_COUNT = WEATHER_FORECAST_SECONDS * 1000 / WEATHER_FRAME_DELAY_MS;
 const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
 export interface ForecastDisplayInput {
   temperature?: number;
@@ -25,11 +25,13 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
   const current = forecast.current;
   const { icon, label } = condition(current?.shortForecast ?? forecast.shortForecast ?? "", (current?.isDaytime ?? forecast.isDaytime) !== false);
   const frames = weatherIconFrames(icon);
-  const days = (forecast.days ?? []).slice(0, 3).flatMap((day) => {
+  const days = (forecast.days ?? []).slice(0, 3).flatMap((day, index) => {
     const date = new Date(day.date);
     if (!Number.isFinite(date.getTime())) return [];
     const dayIcon = condition(day.shortForecast ?? "", true).icon;
-    return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), icon: dailyIcons[dayIcon] }];
+    const iconFrames = Array.from({ length: dayIcon === "unknown" ? 1 : WEATHER_FRAME_COUNT }, (_, phase) =>
+      forecastIcon(dayIcon, (phase + index * 5) % WEATHER_FRAME_COUNT));
+    return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), iconFrames }];
   });
   return {
     temp: `${temperature(current?.temperature ?? forecast.temperature)}F`, high: `HI ${temperature(forecast.high)}`,
@@ -63,11 +65,7 @@ export function weatherIconFrames(kind: WeatherIcon): string[][] {
 /** Each character is exactly one LED; no scaling or antialiasing. */
 export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
   const pixels = Array.from({ length: 16 }, () => Array<string>(16).fill("."));
-  const stamp = (rows: string[], left: number, top: number) => {
-    rows.forEach((row, y) => [...row].forEach((color, x) => {
-      if (color !== "." && pixels[top + y]?.[left + x] !== undefined) pixels[top + y]![left + x] = color;
-    }));
-  };
+  const stamp = iconStamper(pixels);
   const step = phase % WEATHER_FRAME_COUNT;
   const drift = step >= 5 && step < 13 ? 1 : 0;
   const sun = ["....s....", ".s.....s.", "...sss...", "..sssss..", "s.ssoos.s", "..ssoos..", "...sss...", ".s.....s.", "....s...."];
@@ -127,22 +125,67 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
   return pixels.map((row) => row.join(""));
 }
 
-const miniCloud = ["..ccc....", ".cwwwcc..", "cwwwwwwc.", ".dddddd.."];
-const miniRain = [...miniCloud, "...b..b..", "..b..b..."];
-const miniSnow = [...miniCloud, "..w...w..", ".www.www.", "..w...w.."];
-const miniClear = ["....s....", ".s..s..s.", "..sssss..", "..ssoos..", "ssssoosss", "..sssss..", ".s..s..s.", "....s...."];
-const dailyIcons: Record<WeatherIcon, string[]> = {
-  sun: miniClear,
-  moon: ["...mmm..", "..mm....", ".mm.....", ".mm.....", "..mmm...", "...mmm.."],
-  partly: ["..s......", "s.s.s....", ".sss.....", "s.s.cc...", "...cwwcc.", "..cwwwwwc", "...ddddd."],
-  "partly-night": ["..mm.....", ".mm......", ".mm......", "..mmcc...", "...cwwcc.", "..cwwwwwc", "...ddddd."],
-  cloud: miniCloud,
-  rain: miniRain,
-  snow: miniSnow,
-  storm: [...miniCloud, "...ss.b..", "..ss.b...", "...s....."],
-  fog: [...miniCloud, ".........", ".dd.ddd..", "..ddd.dd."],
-  wind: ["......cc.", ".....c..c", ".ccccccc.", ".........", "...ccccc.", ".........", "cccccc..."],
-  ice: [...miniCloud, "..m...m..", "...m.m..."],
-  mix: [...miniCloud, "..b...w..", ".b...www.", "......w.."],
-  unknown: ["..cccc...", ".c....c..", ".....c...", "...cc....", "...c.....", ".........", "...c....."],
-};
+function iconStamper(pixels: string[][]) {
+  return (rows: string[], left: number, top: number) => {
+    rows.forEach((row, y) => [...row].forEach((color, x) => {
+      if (color !== "." && pixels[top + y]?.[left + x] !== undefined) pixels[top + y]![left + x] = color;
+    }));
+  };
+}
+
+const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
+const forecastSun = ["....s....", ".s.....s.", "..sssss..", "..ssoos..", "ssssoosss", "..sssss..", ".s.....s.", "....s...."];
+const forecastMoon = ["...mmm...", "..mm.....", ".mm......", ".mm......", ".mmm.....", "..mmmm...", "...mmm..."];
+
+/** A wide, low sprite keeps space for two temperature columns. */
+function forecastIcon(kind: WeatherIcon, step: number): string[] {
+  const pixels = Array.from({ length: 8 }, () => Array<string>(13).fill("."));
+  const stamp = iconStamper(pixels);
+  const drift = step >= 5 && step < 13 ? 1 : 0;
+  const ray = step < 4 || step >= 12 ? "s" : step < 8 ? "o" : "a";
+  const rain = (base: number, offset: number) => {
+    const fall = Math.floor(((step + offset) % 8) / 2);
+    const x = base - Math.floor(fall / 2);
+    if (fall > 0) stamp(["r"], x + 1, 4 + fall - 1);
+    stamp([fall === 3 ? "r" : "b"], x, 4 + fall);
+  };
+  const snow = (base: number, offset: number, color: string) => {
+    const fall = Math.floor(((step + offset) % WEATHER_FRAME_COUNT) / 4);
+    const x = base + (fall === 1 || fall === 2 ? 1 : 0);
+    if (fall === 0 || fall === 3) stamp(["d"], x + 1, 4 + fall);
+    else stamp(["." + color + ".", color.repeat(3)], x, 4 + fall);
+  };
+
+  if (kind === "sun") {
+    stamp(forecastSun, 2, 0);
+    stamp([ray], 6, 0);
+    stamp([ray], 6, 7);
+  } else if (kind === "moon") {
+    stamp(forecastMoon, 2, 1);
+    stamp([step < 8 ? "c" : "m"], 10, 2);
+  } else if (kind === "partly" || kind === "partly-night") {
+    if (kind === "partly") stamp([".." + ray + "..", "s.s.s", ".sss.", "s.s.s"], 1, 0);
+    else stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
+    stamp(["..ccc....", ".cwwwcc..", "cwwwwwwc.", ".dddddd.."], 3 + drift, 4);
+  } else if (kind === "cloud") {
+    stamp(forecastCloud, drift, 2);
+  } else if (kind === "wind") {
+    stamp(["........cc..", ".......c..c.", ".cccccccccc.", "............", "..cccccc....", "............", "cccccccccc.."], 0, 0);
+    stamp(["ww"], 2 + Math.floor(step / 3), 2);
+  } else if (kind === "unknown") {
+    stamp(["..ccc..", ".c...c.", ".....c.", "...cc..", "...c...", ".......", "...c..."], 3, 0);
+  } else {
+    stamp(forecastCloud, 0, 0);
+    if (kind === "rain") { rain(3, 0); rain(7, 3); rain(11, 6); }
+    if (kind === "snow") { snow(2, 0, "w"); snow(8, 7, "w"); }
+    if (kind === "storm") {
+      const bolt = step === 2 ? "s" : step === 1 || step === 3 ? "o" : "a";
+      stamp(["..xx", ".xx.", "..x.", ".x.."].map((row) => row.replaceAll("x", bolt)), 4, 4);
+      rain(11, 2);
+    }
+    if (kind === "fog") stamp(["..dddd.dddd", "...........", "ddd.dddd..."], drift, 5);
+    if (kind === "ice") { snow(2, 0, "m"); snow(8, 7, "m"); }
+    if (kind === "mix") { rain(4, 0); snow(8, 7, "w"); }
+  }
+  return pixels.map((row) => row.join(""));
+}

@@ -37,9 +37,18 @@ const cases: Array<[string, ForecastDisplayInput]> = [
 type Tile = { input: Buffer; left: number; top: number };
 const reviewHeight = 16 + Math.ceil(cases.length / 3) * 144;
 const image = (width: number, height: number) => sharp({ create: { width, height, channels: 4, background: "#10151e" } });
+function gifDelays(delays: number[]): number[] {
+  // GIF uses 10 ms increments. Round cumulative time to preserve each view's duration.
+  let elapsed = 0;
+  return delays.map((delay) => {
+    const previous = Math.round(elapsed / 10) * 10;
+    elapsed += delay;
+    return Math.round(elapsed / 10) * 10 - previous;
+  });
+}
 async function gif(frames: Buffer[], width: number, height: number, file: string) {
   await sharp(Buffer.concat(frames), { raw: { width, height: height * frames.length, pageHeight: height, channels: 4 } })
-    .gif({ loop: 0, delay: Array(frames.length).fill(WEATHER_FRAME_DELAY_MS) }).toFile(path.join(destination, file));
+    .gif({ loop: 0, delay: gifDelays(Array(frames.length).fill(WEATHER_FRAME_DELAY_MS)) }).toFile(path.join(destination, file));
 }
 await mkdir(destination, { recursive: true });
 for (const [backend, renderer] of [["pixlet", new PixletRenderer()], ["sharp", new SharpRenderer()]] as const) {
@@ -49,8 +58,9 @@ for (const [backend, renderer] of [["pixlet", new PixletRenderer()], ["sharp", n
     const frame = await renderer.render(panel, now, config);
     await writeFile(path.join(destination, `${backend}-${name}.webp`), frame.webp);
     await sharp(frame.webp).png().toFile(path.join(destination, `${backend}-${name}.png`));
-    await sharp(frame.webp, { animated: true }).resize(256, 128, { kernel: "nearest" }).gif({ loop: 0 }).toFile(path.join(destination, `${backend}-${name}.gif`));
     const metadata = await sharp(frame.webp, { animated: true }).metadata();
+    await sharp(frame.webp, { animated: true }).resize(256, 128, { kernel: "nearest" })
+      .gif({ loop: 0, delay: metadata.delay && gifDelays(metadata.delay) }).toFile(path.join(destination, `${backend}-${name}.gif`));
     for (let phase = 0; phase < WEATHER_FRAME_COUNT; phase++) {
       let time = phase * WEATHER_FRAME_DELAY_MS;
       let page = 0;

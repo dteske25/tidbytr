@@ -4,7 +4,7 @@ import type { SportsGame, WeatherAlert } from "../core/panels.js";
 import { renderScoreboard } from "./scoreboard.js";
 import { clockDisplay, babyAgeDisplay } from "./local-screens.js";
 import { starfieldFrames, STARFIELD_DELAY_MS } from "./starfield.js";
-import { weatherDisplay, WEATHER_FRAME_DELAY_MS, type ForecastDisplayInput } from "./weather.js";
+import { weatherDisplay, WEATHER_FRAME_COUNT, WEATHER_FRAME_DELAY_MS, type ForecastDisplayInput } from "./weather.js";
 import { COLORS, PixelCanvas, type Rgba } from "./canvas.js";
 import { glyphWidth } from "./pixelFont.js";
 import type { DisplayRenderer } from "./types.js";
@@ -45,9 +45,12 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
       });
       canvases = Array.from({ length: display.currentFrameCount }, (_, index) => currentPages[index % currentPages.length]!);
       if (display.forecastFrameCount) {
-        const forecastPage = new PixelCanvas(COLORS.black);
-        renderWeatherDays(forecastPage, display);
-        canvases.push(...Array<PixelCanvas>(display.forecastFrameCount).fill(forecastPage));
+        const forecastPages = Array.from({ length: WEATHER_FRAME_COUNT }, (_, phase) => {
+          const page = new PixelCanvas(COLORS.black);
+          renderWeatherDays(page, display, phase);
+          return page;
+        });
+        canvases.push(...Array.from({ length: display.forecastFrameCount }, (_, index) => forecastPages[index % forecastPages.length]!));
       }
       break;
     }
@@ -119,16 +122,21 @@ function renderWeatherOverview(canvas: PixelCanvas, display: ReturnType<typeof w
   canvas.drawText(display.low, 35, 25, hexColor("#65BFFF"));
 }
 
-function renderWeatherDays(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>): void {
-  const width = 21;
-  const start = Math.floor((64 - display.days.length * width) / 2);
+function renderWeatherDays(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>, phase: number): void {
+  const high = hexColor("#FFD15C");
+  const low = hexColor("#65BFFF");
+  const highEdge = 47;
+  const lowEdge = 63;
+  canvas.drawText("HI", highEdge - canvas.measureText("HI"), 0, high);
+  canvas.drawText("LO", lowEdge - canvas.measureText("LO"), 0, low);
+  canvas.fillRect(2, 5, 61, 1, hexColor("#293945"));
   for (const [index, day] of display.days.entries()) {
-    const left = start + index * width;
-    if (index) canvas.fillRect(left - 1, 2, 1, 28, hexColor("#293945"));
-    canvas.drawText(day.name, left + Math.floor((width - canvas.measureText(day.name)) / 2), 2, COLORS.ink);
-    drawWeatherIcon(canvas, day.icon, left + 6, 9 + Math.floor((8 - day.icon.length) / 2), display.palette);
-    canvas.drawText(day.high, left + Math.floor((width - canvas.measureText(day.high)) / 2), 19, hexColor("#FFD15C"));
-    canvas.drawText(day.low, left + Math.floor((width - canvas.measureText(day.low)) / 2), 25, hexColor("#65BFFF"));
+    const top = 6 + index * 9;
+    const y = top + 2;
+    canvas.drawText(day.name, 2, y, COLORS.ink);
+    drawWeatherIcon(canvas, day.iconFrames[phase % day.iconFrames.length]!, 16, top, display.palette);
+    canvas.drawText(day.high, highEdge - canvas.measureText(day.high), y, high);
+    canvas.drawText(day.low, lowEdge - canvas.measureText(day.low), y, low);
   }
 }
 

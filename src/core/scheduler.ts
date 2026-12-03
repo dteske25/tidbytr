@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { ScreenPolicy } from "./policy.js";
 import type { PanelKind, Panel, SchedulerDecision, SchedulerRequest, SchedulerState, SourceId } from "./types.js";
 
+import { WEATHER_FORECAST_SECONDS, WEATHER_OVERVIEW_SECONDS, type WeatherSnapshot } from "./panels.js";
 import { DEFAULT_SCREEN_POLICY } from "./policy.js";
 
 // Keep existing slot indices stable for persisted rotation cursors.
@@ -111,7 +112,7 @@ function chooseClockCycle(request: SchedulerRequest, eligible: Panel[], skipped:
   const selected = (panel: Panel, reason: string) => decision(now, panel, reason, "selected", skipped);
   if (current?.kind === "clock" && elapsed < policy.clockSeconds * 1000) return selected(current, "Clock interval");
   if (current && clockCycleSlotIndex(current.kind) >= 0 && state.showing?.kind !== "live-score") {
-    if (elapsed < policy.screenSeconds * 1000) return selected(current, "Cycle screen interval");
+    if (elapsed < clockCycleScreenSeconds(current, policy) * 1000) return selected(current, "Cycle screen interval");
     if (clock) return selected(clock, "Clock between screens");
   }
   // Start with clock, and return to it after interruptions or unavailable content.
@@ -126,6 +127,13 @@ function chooseClockCycle(request: SchedulerRequest, eligible: Panel[], skipped:
   return decision(now, clock ?? null, clock ? "Clock while cycle screens are unavailable" : "No eligible panels", clock ? "selected" : "not-shown", skipped);
 }
 
+function clockCycleScreenSeconds(panel: Panel, policy: ScreenPolicy): number {
+  if (panel.kind === "forecast" && (panel.payload as WeatherSnapshot["forecast"])?.days?.length) {
+    return Math.min(policy.screenSeconds, WEATHER_OVERVIEW_SECONDS + WEATHER_FORECAST_SECONDS);
+  }
+  return policy.screenSeconds;
+}
+
 /** Wake at a slot/hold boundary even when regular refreshes are aligned to a minute. */
 export function cycleRemainingMilliseconds(request: SchedulerRequest): number | null {
   const policy = request.policy ?? DEFAULT_SCREEN_POLICY;
@@ -138,7 +146,7 @@ export function cycleRemainingMilliseconds(request: SchedulerRequest): number | 
   const duration = current.kind === "live-score" ? (policy.mode === "clock-cycle" ? policy.screenSeconds : policy.minimumDwellSeconds)
     : policy.mode !== "clock-cycle" ? null
     : current.kind === "clock" ? policy.clockSeconds
-    : clockCycleSlotIndex(current.kind) >= 0 ? policy.screenSeconds : null;
+    : clockCycleSlotIndex(current.kind) >= 0 ? clockCycleScreenSeconds(current, policy) : null;
   if (duration === null) return null;
   const remaining = duration * 1000 - (request.now.getTime() - Date.parse(showing.startedAt));
   return remaining > 0 ? remaining : null;

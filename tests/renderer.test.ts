@@ -295,14 +295,14 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
     }
   });
 
-  it("shows current conditions for four seconds and holds three forecast columns for eleven seconds", async () => {
+  it("animates the forecast rows for six seconds, after four seconds of current conditions", async () => {
     const payload = {
       temperature: 25, shortForecast: "Snow",
       current: { temperature: 0, shortForecast: "Light Snow", observedAt: "2026-06-28T11:45:00Z" },
       days: [
-        { date: "2026-06-28", shortForecast: "Snow", high: 0, low: -12 },
+        { date: "2026-06-28", shortForecast: "Snow", high: 0, low: -999 },
         { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 30 },
-        { date: "2026-06-30", shortForecast: "Sunny", high: 100, low: 9 },
+        { date: "2026-06-30", shortForecast: "Sunny", high: 101, low: 14 },
       ],
     };
     for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
@@ -312,7 +312,8 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
       const delays = metadata.delay!;
       const pixels = await sharp(frame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
       const overviewText = new Set<string>();
-      const forecastFrames = new Set<string>();
+      const forecastText = new Set<string>();
+      const iconHashes = Array.from({ length: 3 }, () => new Set<string>());
       let elapsed = 0;
       const pageBytes = 64 * 32 * 4;
       for (const [index, delay] of delays.entries()) {
@@ -322,20 +323,33 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
           for (let y = 1; y < 17; y++) data.fill(0, (y * 64 + 3) * 4, (y * 64 + 19) * 4);
           overviewText.add(hash(data));
         } else {
-          forecastFrames.add(hash(data));
           const image = { data, width: 64, height: 32, channels: 4 };
-          for (const x of [0, 21, 42]) {
-            for (const [y, height] of [[2, 5], [9, 8], [19, 5], [25, 5]] as const) {
-              expect(litPixels(image, { x: x + 1, y, width: 19, height })).toBeGreaterThan(2);
+          expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
+          for (const top of [6, 15, 24]) {
+            for (const [x, width] of [[2, 11], [32, 15], [48, 15]] as const) {
+              expect(litPixels(image, { x, y: top + 2, width, height: 5 })).toBeGreaterThan(2);
             }
+            expect(litPixels(image, { x: 16, y: top, width: 13, height: 8 })).toBeGreaterThan(5);
           }
+          for (const [row, top] of [6, 15, 24].entries()) {
+            const iconRows = [];
+            for (let y = top; y < top + 8; y++) {
+              const start = (y * 64 + 16) * 4;
+              const end = start + 13 * 4;
+              iconRows.push(Buffer.from(data.subarray(start, end)));
+              data.fill(0, start, end);
+            }
+            iconHashes[row]!.add(hash(Buffer.concat(iconRows)));
+          }
+          forecastText.add(hash(data));
         }
         elapsed += delay;
       }
-      expect(elapsed).toBe(15000);
+      expect(elapsed).toBe(10000);
       expect(overviewText.size).toBe(1);
-      expect(forecastFrames.size).toBe(1);
-      expect([...overviewText]).not.toEqual([...forecastFrames]);
+      expect(forecastText.size).toBe(1);
+      expect([...overviewText]).not.toEqual([...forecastText]);
+      for (const icons of iconHashes) expect(icons.size).toBeGreaterThan(1);
     }
   });
 

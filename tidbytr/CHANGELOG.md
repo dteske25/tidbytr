@@ -2,8 +2,8 @@
 
 ## 0.12.0
 
-- Show current NWS station conditions before a three-day forecast in the existing weather slot.
-- Refine native weather sprites with steadier silhouettes and smoother precipitation and lighting.
+- Show current NWS station conditions for four seconds, then an animated three-day forecast for six seconds.
+- Use one row per forecast day, with aligned highs and lows and native pixel animations.
 
 ## 0.11.0
 
