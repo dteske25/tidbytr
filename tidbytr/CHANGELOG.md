@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- Apply the shared charcoal and deep red theme to the web dashboard.
+
 ## 0.12.0
 
 - Show current NWS station conditions with a larger temperature for five seconds, then animate into a ten-second three-day forecast.

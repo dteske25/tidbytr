@@ -1,0 +1,22 @@
+:root {
+  color-scheme: dark;
+
+  --color-background: #171316;
+  --color-surface: #231d20;
+  --color-text: #faf0f1;
+  --color-text-muted: #c7b5ba;
+  --color-brand: #990909;
+  --color-on-brand: #ffffff;
+  --color-accent: #ed5146;
+  --color-border: #49373d;
+  --color-control-border: #856b74;
+  --color-success: #92cda5;
+  --color-warning: #f0d38a;
+  --color-danger: #ffb4b5;
+
+  --font-sans: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --space-unit: 0.25rem;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+}
