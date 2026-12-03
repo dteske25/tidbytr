@@ -199,13 +199,14 @@ const currentPartlySun = [
   "....ooo....",
 ];
 const forecastSun = [
-  "....y....",
-  ".y.....y.",
-  "...sss...",
-  "y.sssss.y",
-  "...ooo...",
-  ".y.....y.",
-  "....y....",
+  "...yy...",
+  ".y....y.",
+  "...ss...",
+  "y.ssss.y",
+  "y.ssss.y",
+  "...oo...",
+  ".y....y.",
+  "...yy...",
 ];
 const forecastPartlySun = [
   "...y....",
@@ -241,7 +242,7 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   };
 
   if (kind === "sun") {
-    stamp(sunlight(forecastSun, step), 2, 0);
+    stamp(sunlight(forecastSun, step), 3, 0);
   } else if (kind === "moon") {
     stamp(forecastMoon, 2, 1);
     stamp([step < 8 ? "c" : "m"], 10, 2);
