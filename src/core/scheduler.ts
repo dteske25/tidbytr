@@ -129,7 +129,7 @@ function chooseClockCycle(request: SchedulerRequest, eligible: Panel[], skipped:
 
 function clockCycleScreenSeconds(panel: Panel, policy: ScreenPolicy): number {
   if (panel.kind === "forecast" && (panel.payload as WeatherSnapshot["forecast"])?.days?.length) {
-    return Math.min(policy.screenSeconds, WEATHER_OVERVIEW_SECONDS + WEATHER_FORECAST_SECONDS);
+    return WEATHER_OVERVIEW_SECONDS + WEATHER_FORECAST_SECONDS;
   }
   return policy.screenSeconds;
 }

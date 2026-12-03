@@ -1,10 +1,11 @@
 import { WEATHER_FORECAST_SECONDS, WEATHER_OVERVIEW_SECONDS, type ForecastDay, type WeatherObservation } from "../core/panels.js";
+import { glyphFor } from "./pixelFont.js";
 
 /** Native weather art shared by Pixlet and Sharp. */
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
-  a: "#AE772B", r: "#37739F", n: "#384D64",
+  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED",
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
@@ -33,15 +34,52 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
       forecastIcon(dayIcon, (phase + index * 5) % WEATHER_FRAME_COUNT));
     return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), iconFrames }];
   });
+  const digits = temperature(current?.temperature ?? forecast.temperature);
+  const featured = days.length > 0 ? featuredTemperature(digits) : undefined;
+  const transition = featured ? weatherTransition(icon, frames) : [];
   return {
-    temp: `${temperature(current?.temperature ?? forecast.temperature)}F`, high: `HI ${temperature(forecast.high)}`,
+    temp: `${digits}F`, high: `HI ${temperature(forecast.high)}`,
     low: `LO ${temperature(forecast.low)}`, summary: label, iconKind: icon, icon: frames[0]!,
-    badge: current ? "NOW" : days.length ? "FCST" : "", days, iconFrames: frames,
+    badge: current ? "NOW" : days.length ? "FCST" : "", days, iconFrames: frames, featured, transition,
     currentFrameCount: days.length ? CURRENT_FRAME_COUNT : frames.length,
     forecastFrameCount: days.length ? FORECAST_FRAME_COUNT : 0,
     animationDelayMs: WEATHER_FRAME_DELAY_MS, palette: WEATHER_PALETTE,
   };
 }
+type WeatherTransitionFrame =
+  | { kind: "outgoing"; icon: string[]; x: number; y: number; text: string }
+  | { kind: "incoming"; phase: number; rows: number }
+  | { kind: "handoff"; icon: string[]; x: number; y: number };
+
+function weatherTransition(kind: WeatherIcon, frames: string[][]): WeatherTransitionFrame[] {
+  return [
+    { kind: "outgoing", icon: frames[CURRENT_FRAME_COUNT % frames.length]!, x: 7, y: 6, text: "#91A0AD" },
+    { kind: "outgoing", icon: forecastIcon(kind, (CURRENT_FRAME_COUNT + 1) % WEATHER_FRAME_COUNT), x: 11, y: 8, text: "#4F5E6B" },
+    { kind: "handoff", icon: forecastIcon(kind, (CURRENT_FRAME_COUNT + 2) % WEATHER_FRAME_COUNT), x: 14, y: 6 },
+    { kind: "incoming", phase: 0, rows: 1 },
+    { kind: "incoming", phase: 1, rows: 2 },
+  ];
+}
+
+function featuredTemperature(digits: string) {
+  const scale = digits.length < 3 ? 3 : 2;
+  const width = (digits.length * 4 - 1) * scale;
+  const height = 5 * scale;
+  const unitX = width + 2;
+  const pixels = Array.from({ length: height }, () => Array<string>(unitX + 3).fill("."));
+  const stamp = iconStamper(pixels);
+  for (const [index, digit] of [...digits].entries()) {
+    const glyph = glyphFor(digit).flatMap((row) => {
+      const scaled = [...row].map((pixel) => (pixel === "1" ? "t" : ".").repeat(scale)).join("");
+      return Array<string>(scale).fill(scaled);
+    });
+    stamp(glyph, index * 4 * scale, 0);
+  }
+  stamp([".t.", "t.t", ".t."], unitX, 0);
+  stamp(glyphFor("F").map((row) => row.replaceAll("1", "t").replaceAll("0", ".")), unitX, 5);
+  return { rows: pixels.map((row) => row.join("")), x: 25 + Math.floor((38 - unitX - 3) / 2), y: 7 + Math.floor((17 - height) / 2) };
+}
+
 function temperature(value: number | undefined): string {
   return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 999 ? String(Math.round(value)) : "--";
 }

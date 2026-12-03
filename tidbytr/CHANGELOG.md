@@ -2,7 +2,7 @@
 
 ## 0.12.0
 
-- Show current NWS station conditions for four seconds, then an animated three-day forecast for six seconds.
+- Show current NWS station conditions with a larger temperature for five seconds, then animate into a ten-second three-day forecast.
 - Use one row per forecast day, with aligned highs and lows and native pixel animations.
 
 ## 0.11.0

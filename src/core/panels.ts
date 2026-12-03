@@ -33,8 +33,8 @@ export interface ForecastDay {
   low?: number;
 }
 
-export const WEATHER_OVERVIEW_SECONDS = 4;
-export const WEATHER_FORECAST_SECONDS = 6;
+export const WEATHER_OVERVIEW_SECONDS = 5;
+export const WEATHER_FORECAST_SECONDS = 10;
 
 export const MAX_WEATHER_OBSERVATION_AGE_MS = 2 * 3600_000;
 

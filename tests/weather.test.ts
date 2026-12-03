@@ -8,6 +8,17 @@ describe("weather display semantics", () => {
     expect(weatherDisplay({})).toMatchObject({ temp: "--F", high: "HI --", low: "LO --", summary: "UNAVAILABLE", iconKind: "unknown" });
     expect(weatherDisplay({ temperature: 10000 }).temp).toBe("--F");
   });
+  it("fits featured temperatures and the degree unit on the native grid", () => {
+    const days = [{ date: "2026-06-28", high: 80 }];
+    for (const temperature of [0, -12, 102, -999, undefined]) {
+      const { featured } = weatherDisplay({ temperature, days });
+      expect(featured?.x).toBeGreaterThanOrEqual(25);
+      expect(featured!.x + featured!.rows[0]!.length).toBeLessThanOrEqual(63);
+      expect(featured!.y + featured!.rows.length).toBeLessThanOrEqual(24);
+      expect(featured!.rows[0]!.endsWith(".t.")).toBe(true);
+      expect(featured!.rows[5]!.endsWith("ttt")).toBe(true);
+    }
+  });
   it.each([
     ["Sunny", true, "sun"], ["Clear", false, "moon"], ["Mostly Clear", false, "partly-night"],
     ["Partly Cloudy", true, "partly"], ["Mostly Cloudy", true, "cloud"], ["Chance Rain Showers", true, "rain"],

@@ -2,7 +2,7 @@
 
 Tidbytr runs a custom app on a **Tidbyt Gen 2 with stock firmware**, alongside Store apps. A local TypeScript server and Home Assistant add-on render clock, U.S. National Weather Service forecasts/alerts, and favorite-team sports scores, then push the selected screen through the Tidbyt API.
 
-By default, a 30-second clock separates a 10-second weather sequence and 15-second baby-age and star-flight screens. Critical warnings/watches can interrupt. Quiet hours, snooze, and manual controls remain available. Upcoming games join the clock-led rotation, and live games pause it. Priority scheduling is available for background coexistence with Store apps. These rules govern Tidbytr's selections; device/cloud latency and other installed apps can affect physical display time.
+By default, a 30-second clock separates 15-second weather, baby-age, and star-flight screens. Critical warnings/watches can interrupt. Quiet hours, snooze, and manual controls remain available. Upcoming games join the clock-led rotation, and live games pause it. Priority scheduling is available for background coexistence with Store apps. These rules govern Tidbytr's selections; device/cloud latency and other installed apps can affect physical display time.
 
 ## Install and configure
 
@@ -73,7 +73,7 @@ Open **Rotation** in the dashboard to choose a mode and adjust durations. The de
 | Slot | Requested duration |
 | --- | --- |
 | Clock | 30 seconds |
-| Weather | 10 seconds with daily data |
+| Weather | 15 seconds with daily data |
 | Clock | 30 seconds |
 | Baby age | 15 seconds |
 | Clock | 30 seconds |
@@ -133,7 +133,7 @@ Star flight is a smooth four-second loop at 20 frames per second, with 64 stars 
 
 ## Screen artwork
 
-Renderer changes use the [64×32 display-design skill](.agents/skills/64x32-display-design/SKILL.md). It covers pixel budgets, typography, native artwork, animation, and visual review. Weather opens with four seconds of current conditions and icon animation, then shows a six-second forecast with up to three rows. Each row has an animated condition icon and temperatures aligned under amber HI and blue LO headings. In the clock-led rotation, weather returns to the clock after one sequence. The first view shows `FCST` when a recent NWS station reading is unavailable.
+Renderer changes use the [64×32 display-design skill](.agents/skills/64x32-display-design/SKILL.md). It covers pixel budgets, typography, native artwork, animation, and visual review. Weather opens with five seconds of current conditions and a large temperature. In the next ten seconds, the icon moves into place and up to three forecast rows appear. Each row has an animated condition icon and temperatures aligned under amber HI and blue LO headings. In the clock-led rotation, weather returns to the clock after one sequence. The first view shows `FCST` when a recent NWS station reading is unavailable.
 
 ![Tidbyt weather switching from current conditions to a three-day forecast](docs/assets/weather/pixlet-current-to-three-day.gif)
 

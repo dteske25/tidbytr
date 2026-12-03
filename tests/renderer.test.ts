@@ -295,7 +295,7 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
     }
   });
 
-  it("animates the forecast rows for six seconds, after four seconds of current conditions", async () => {
+  it("shows current conditions for five seconds and reveals the animated forecast during the next ten", async () => {
     const payload = {
       temperature: 25, shortForecast: "Snow",
       current: { temperature: 0, shortForecast: "Light Snow", observedAt: "2026-06-28T11:45:00Z" },
@@ -313,18 +313,29 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
       const pixels = await sharp(frame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
       const overviewText = new Set<string>();
       const forecastText = new Set<string>();
+      const transitionStarts: number[] = [];
       const iconHashes = Array.from({ length: 3 }, () => new Set<string>());
       let elapsed = 0;
       const pageBytes = 64 * 32 * 4;
       for (const [index, delay] of delays.entries()) {
         const data = Buffer.from(pixels.subarray(index * pageBytes, (index + 1) * pageBytes));
-        if (elapsed < 4000) {
-          expect(elapsed + delay).toBeLessThanOrEqual(4000);
-          for (let y = 1; y < 17; y++) data.fill(0, (y * 64 + 3) * 4, (y * 64 + 19) * 4);
+        const image = { data, width: 64, height: 32, channels: 4 };
+        expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
+        expect(litPixels(image, { x: 2, y: 5, width: 61, height: 1 })).toBe(61);
+        if (elapsed < 5000) {
+          expect(elapsed + delay).toBeLessThanOrEqual(5000);
+          expect(litPixels(image, { x: 25, y: 7, width: 38, height: 17 })).toBeGreaterThan(80);
+          expect(litPixels(image, { x: 2, y: 26, width: 52, height: 5 })).toBeGreaterThan(10);
+          for (let y = 7; y < 23; y++) data.fill(0, (y * 64 + 4) * 4, (y * 64 + 20) * 4);
           overviewText.add(hash(data));
+        } else if (elapsed < 5625) {
+          transitionStarts.push(elapsed);
+          const firstDay = litPixels(image, { x: 2, y: 8, width: 5, height: 5 });
+          const secondDay = litPixels(image, { x: 2, y: 17, width: 5, height: 5 });
+          expect(firstDay > 0).toBe(elapsed >= 5375);
+          expect(secondDay > 0).toBe(elapsed >= 5500);
+          expect(litPixels(image, { x: 4, y: 6, width: 23, height: 17 })).toBeGreaterThan(5);
         } else {
-          const image = { data, width: 64, height: 32, channels: 4 };
-          expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
           for (const top of [6, 15, 24]) {
             for (const [x, width] of [[2, 11], [32, 15], [48, 15]] as const) {
               expect(litPixels(image, { x, y: top + 2, width, height: 5 })).toBeGreaterThan(2);
@@ -345,7 +356,8 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
         }
         elapsed += delay;
       }
-      expect(elapsed).toBe(10000);
+      expect(elapsed).toBe(15000);
+      expect(transitionStarts).toEqual([5000, 5125, 5250, 5375, 5500]);
       expect(overviewText.size).toBe(1);
       expect(forecastText.size).toBe(1);
       expect([...overviewText]).not.toEqual([...forecastText]);

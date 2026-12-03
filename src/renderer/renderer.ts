@@ -40,7 +40,8 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
       const display = weatherDisplay(panel.payload as ForecastDisplayInput);
       const currentPages = display.iconFrames.map((icon) => {
         const page = new PixelCanvas(COLORS.black);
-        renderWeatherOverview(page, display, icon);
+        if (display.featured) renderFeaturedWeather(page, display, icon, 4, 7);
+        else renderWeatherOverview(page, display, icon);
         return page;
       });
       canvases = Array.from({ length: display.currentFrameCount }, (_, index) => currentPages[index % currentPages.length]!);
@@ -50,7 +51,24 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
           renderWeatherDays(page, display, phase);
           return page;
         });
-        canvases.push(...Array.from({ length: display.forecastFrameCount }, (_, index) => forecastPages[index % forecastPages.length]!));
+        for (const frame of display.transition) {
+          const page = new PixelCanvas(COLORS.black);
+          if (frame.kind === "outgoing") {
+            renderFeaturedWeather(page, display, frame.icon, frame.x, frame.y, frame.text);
+          } else if (frame.kind === "handoff") {
+            renderWeatherDays(page, display, 0, 0);
+            drawWeatherIcon(page, frame.icon, frame.x, frame.y, display.palette);
+          } else {
+            renderWeatherDays(page, display, frame.phase, frame.rows);
+          }
+          canvases.push(page);
+        }
+        const continuingPhase = 2;
+        const remaining = display.forecastFrameCount - display.transition.length;
+        for (let index = 0; index < remaining; index++) {
+          const phase = index + continuingPhase;
+          canvases.push(forecastPages[phase % forecastPages.length]!);
+        }
       }
       break;
     }
@@ -122,15 +140,29 @@ function renderWeatherOverview(canvas: PixelCanvas, display: ReturnType<typeof w
   canvas.drawText(display.low, 35, 25, hexColor("#65BFFF"));
 }
 
-function renderWeatherDays(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>, phase: number): void {
+function renderFeaturedWeather(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>, icon: string[], x: number, y: number, dimText?: string): void {
+  const temperature = display.featured!;
+  const palette = dimText ? { ...display.palette, t: dimText } : display.palette;
+  canvas.drawText(display.badge, 2, 0, hexColor(dimText ?? "#94A3B8"));
+  drawWeatherDivider(canvas);
+  drawWeatherIcon(canvas, icon, x, y, palette);
+  drawWeatherIcon(canvas, temperature.rows, temperature.x, temperature.y, palette);
+  canvas.drawText(display.summary, 2, 26, hexColor(dimText ?? "#CBD5DF"));
+}
+
+function drawWeatherDivider(canvas: PixelCanvas): void {
+  canvas.fillRect(2, 5, 61, 1, hexColor("#293945"));
+}
+
+function renderWeatherDays(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>, phase: number, visibleDays = display.days.length): void {
   const high = hexColor("#FFD15C");
   const low = hexColor("#65BFFF");
   const highEdge = 47;
   const lowEdge = 63;
   canvas.drawText("HI", highEdge - canvas.measureText("HI"), 0, high);
   canvas.drawText("LO", lowEdge - canvas.measureText("LO"), 0, low);
-  canvas.fillRect(2, 5, 61, 1, hexColor("#293945"));
-  for (const [index, day] of display.days.entries()) {
+  drawWeatherDivider(canvas);
+  for (const [index, day] of display.days.slice(0, visibleDays).entries()) {
     const top = 6 + index * 9;
     const y = top + 2;
     canvas.drawText(day.name, 2, y, COLORS.ink);
