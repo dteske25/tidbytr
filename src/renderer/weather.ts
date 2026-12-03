@@ -5,7 +5,7 @@ import { glyphFor } from "./pixelFont.js";
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
-  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", h: "#F6BB4C",
+  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", h: "#F6BB4C", p: "#4D9DD8",
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
@@ -108,14 +108,6 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
   const drift = step >= 5 && step < 13 ? 1 : 0;
   const moon = ["....mmm..", "..mmmm...", ".mmmc....", ".mmmc....", "mmmmc....", "mmmmmc...", ".mmmmmm..", "..mmmmmm.", "....mmm.."];
   const cloud = [".....cccc......", "....cwwwwc.....", "..ccwwwwwwccc..", ".cwwwwwwwwwwwc.", "cwwwwwwwwwwwwwc", "cwwwwwwwwwwwwwc", ".ddddddddddddd."];
-  const rain = (bases: number[]) => {
-    for (const [index, base] of bases.entries()) {
-      const fall = ((step + 3 * index) % 8) - 1;
-      const x = base - Math.floor(fall / 2);
-      if (fall > 0) stamp(["r"], x + 1, 8 + fall);
-      if (fall >= 0 && fall < 7) stamp([fall === 0 || fall === 6 ? "r" : "b"], x, 9 + fall);
-    }
-  };
   const flakes = (bases: number[], color: string) => {
     for (const [index, base] of bases.entries()) {
       const fall = Math.floor(((step + 5 * index) % WEATHER_FRAME_COUNT) / 2);
@@ -148,16 +140,16 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
       stamp([step < 8 ? "m" : "d"], 12, 3);
     }
     stamp(cloud, kind === "cloud" || partly ? drift : 0, partly ? 7 : 2);
-    if (kind === "rain") rain([4, 9, 13]);
+    if (kind === "rain") rainStreaks(stamp, step, [4, 9, 13], 9, 7);
     if (kind === "snow") flakes([3, 10], "w");
     if (kind === "storm") {
-      rain([13]);
+      rainStreaks(stamp, step, [13], 9, 7);
       const bolt = ["...ss", "..ss.", ".sss.", "..s..", ".s..."];
       const color = step === 2 ? "s" : step === 1 || step === 3 ? "o" : "a";
       stamp(bolt.map((row) => row.replaceAll("s", color)), 3, 9);
     }
     if (kind === "ice") flakes([4, 11], "m");
-    if (kind === "mix") { rain([5]); flakes([10], "w"); }
+    if (kind === "mix") { rainStreaks(stamp, step, [5], 9, 7); flakes([10], "w"); }
   }
   return pixels.map((row) => row.join(""));
 }
@@ -168,6 +160,18 @@ function iconStamper(pixels: string[][]) {
       if (color !== "." && pixels[top + y]?.[left + x] !== undefined) pixels[top + y]![left + x] = color;
     }));
   };
+}
+
+// Keep each tail on the same path as its head, with lanes staggered through the loop.
+function rainStreaks(stamp: ReturnType<typeof iconStamper>, step: number, lanes: number[], top: number, height: number): void {
+  const shades = ["b", "p", "r"];
+  for (const [lane, x] of lanes.entries()) {
+    const head = (step + lane * 3) % 8;
+    for (const [distance, shade] of shades.entries()) {
+      const row = head - distance;
+      if (row >= 0 && row < height) stamp([shade], x - Math.floor(row / 2), top + row);
+    }
+  }
 }
 
 const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
@@ -228,12 +232,6 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   const pixels = Array.from({ length: 8 }, () => Array<string>(13).fill("."));
   const stamp = iconStamper(pixels);
   const drift = step >= 5 && step < 13 ? 1 : 0;
-  const rain = (base: number, offset: number) => {
-    const fall = Math.floor(((step + offset) % 8) / 2);
-    const x = base - Math.floor(fall / 2);
-    if (fall > 0) stamp(["r"], x + 1, 4 + fall - 1);
-    stamp([fall === 3 ? "r" : "b"], x, 4 + fall);
-  };
   const snow = (base: number, offset: number, color: string) => {
     const fall = Math.floor(((step + offset) % WEATHER_FRAME_COUNT) / 4);
     const x = base + (fall === 1 || fall === 2 ? 1 : 0);
@@ -252,6 +250,9 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   } else if (kind === "partly-night") {
     stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
     stamp(["..ccc....", ".cwwwcc..", "cwwwwwwc.", ".dddddd.."], 3 + drift, 4);
+  } else if (kind === "rain") {
+    stamp(["....cccc....", "..ccwwwwcc..", ".cwwwwwwwwc.", "..dddddddd.."], 0, 0);
+    rainStreaks(stamp, step, [3, 7, 10], 4, 4);
   } else if (kind === "cloud") {
     stamp(forecastCloud, drift, 2);
   } else if (kind === "wind") {
@@ -261,16 +262,15 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
     stamp(["..ccc..", ".c...c.", ".....c.", "...cc..", "...c...", ".......", "...c..."], 3, 0);
   } else {
     stamp(forecastCloud, 0, 0);
-    if (kind === "rain") { rain(3, 0); rain(7, 3); rain(11, 6); }
     if (kind === "snow") { snow(2, 0, "w"); snow(8, 7, "w"); }
     if (kind === "storm") {
       const bolt = step === 2 ? "s" : step === 1 || step === 3 ? "o" : "a";
       stamp(["..xx", ".xx.", "..x.", ".x.."].map((row) => row.replaceAll("x", bolt)), 4, 4);
-      rain(11, 2);
+      rainStreaks(stamp, step + 2, [11], 5, 3);
     }
     if (kind === "fog") stamp(["..dddd.dddd", "...........", "ddd.dddd..."], drift, 5);
     if (kind === "ice") { snow(2, 0, "m"); snow(8, 7, "m"); }
-    if (kind === "mix") { rain(4, 0); snow(8, 7, "w"); }
+    if (kind === "mix") { rainStreaks(stamp, step, [4], 5, 3); snow(8, 7, "w"); }
   }
   return pixels.map((row) => row.join(""));
 }

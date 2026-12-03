@@ -51,6 +51,22 @@ describe("weather display semantics", () => {
     }
     expect(weatherIconFrames("unknown")).toHaveLength(1);
   });
+  it("keeps rain falling below the cloud across the loop in both sprite sizes", () => {
+    const shortForecast = "Rain Showers";
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    const views = [
+      { frames: display.iconFrames, cloudBottom: 9, firstDropX: 4 },
+      { frames: display.days[0]!.iconFrames, cloudBottom: 4, firstDropX: 3 },
+    ];
+    for (const { frames, cloudBottom, firstDropX } of views) {
+      expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom).join(""))).size).toBe(1);
+      expect(frames.every((frame) => frame.slice(cloudBottom).some((row) => /[bpr]/.test(row)))).toBe(true);
+      expect(frames[1]![cloudBottom + 1]![firstDropX]).toBe("b");
+      expect(frames[2]![cloudBottom + 2]![firstDropX - 1]).toBe("b");
+      expect(frames[2]![cloudBottom + 1]![firstDropX]).toBe("p");
+      expect(frames[8]).toEqual(frames[0]);
+    }
+  });
   it.each(["Sunny", "Partly Cloudy"])("animates only the tips of the rays for %s", (shortForecast) => {
     const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
     for (const frames of [display.iconFrames, display.days[0]!.iconFrames]) {
