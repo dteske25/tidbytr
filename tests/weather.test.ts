@@ -51,6 +51,19 @@ describe("weather display semantics", () => {
     }
     expect(weatherIconFrames("unknown")).toHaveLength(1);
   });
+  it.each(["Sunny", "Partly Cloudy"])("animates only the tips of the rays for %s", (shortForecast) => {
+    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
+    for (const frames of [display.iconFrames, display.days[0]!.iconFrames]) {
+      const sprites = frames.map((frame) => frame.join(""));
+      expect(new Set(sprites.map((sprite) => sprite.replace(/[soh]/g, "x"))).size).toBe(1);
+      expect(new Set(sprites).size).toBe(3);
+      const bright = sprites[0]!;
+      const pulse = sprites.find((sprite) => sprite.includes("h"))!;
+      const dim = sprites.find((sprite) => sprite !== bright && !sprite.includes("h"))!;
+      expect(pulse.replaceAll("h", "s")).toBe(bright);
+      expect(pulse.replaceAll("h", "o")).toBe(dim);
+    }
+  });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {
     expect(weatherDisplay({ shortForecast: "Slight Chance Thunderstorms" }).summary).toBe("STORM CHANCE");
     expect(weatherDisplay({ shortForecast: "Slight Chance Snow Showers" }).summary).toBe("SNOW CHANCE");

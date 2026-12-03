@@ -25,12 +25,12 @@ const cases: Array<[string, ForecastDisplayInput]> = [
   ["mix", { temperature: 33, high: 37, low: 28, shortForecast: "Rain And Snow" }],
   ["unavailable", {}],
   ["current-to-three-day", {
-    temperature: 33, high: 33, low: 14, shortForecast: "Snow",
-    current: { temperature: 24, shortForecast: "Light Snow", isDaytime: true, observedAt: now.toISOString() },
+    temperature: 90, high: 90, low: 68, shortForecast: "Sunny",
+    current: { temperature: 86, shortForecast: "Sunny", isDaytime: true, observedAt: now.toISOString() },
     days: [
-      { date: "2026-06-28", shortForecast: "Snow", high: 33, low: 14 },
-      { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 29, low: -2 },
-      { date: "2026-06-30", shortForecast: "Sunny", high: 37, low: 0 },
+      { date: "2026-06-28", shortForecast: "Sunny", high: 90, low: 68 },
+      { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 85, low: 64 },
+      { date: "2026-06-30", shortForecast: "Chance Rain Showers", high: 79, low: 62 },
     ],
   }],
 ];

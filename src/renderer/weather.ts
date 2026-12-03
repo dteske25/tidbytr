@@ -5,7 +5,7 @@ import { glyphFor } from "./pixelFont.js";
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
-  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED",
+  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", h: "#F6BB4C",
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
@@ -106,12 +106,6 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
   const stamp = iconStamper(pixels);
   const step = phase % WEATHER_FRAME_COUNT;
   const drift = step >= 5 && step < 13 ? 1 : 0;
-  const sun = ["....s....", ".s.....s.", "...sss...", "..sssss..", "s.ssoos.s", "..ssoos..", "...sss...", ".s.....s.", "....s...."];
-  const ray = ["s", "s", "s", "s", "o", "o", "a", "a", "a", "a", "o", "o", "s", "s", "s", "s"];
-  for (const [x, y, offset] of [[4, 0, 0], [7, 1, 2], [8, 4, 4], [7, 7, 6], [4, 8, 8], [1, 7, 10], [0, 4, 12], [1, 1, 14]] as const) {
-    const row = sun[y]!;
-    sun[y] = row.slice(0, x) + ray[(step + offset) % WEATHER_FRAME_COUNT] + row.slice(x + 1);
-  }
   const moon = ["....mmm..", "..mmmm...", ".mmmc....", ".mmmc....", "mmmmc....", "mmmmmc...", ".mmmmmm..", "..mmmmmm.", "....mmm.."];
   const cloud = [".....cccc......", "....cwwwwc.....", "..ccwwwwwwccc..", ".cwwwwwwwwwwwc.", "cwwwwwwwwwwwwwc", "cwwwwwwwwwwwwwc", ".ddddddddddddd."];
   const rain = (bases: number[]) => {
@@ -130,12 +124,15 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
       else stamp(["." + color + ".", color + color + color, "." + color + "."], x, 7 + fall);
     }
   };
-  if (kind === "sun" || kind === "moon") {
-    stamp(kind === "sun" ? sun : moon, 3, 3);
-    if (kind === "moon") {
-      stamp([step < 4 ? "m" : step < 8 ? "c" : "d"], 13, 3);
-      stamp([step < 8 ? "d" : step < 12 ? "c" : "m"], 12, 7);
-    }
+  if (kind === "sun") {
+    stamp(sunlight(currentSun, step), 1, 1);
+  } else if (kind === "partly") {
+    stamp(sunlight(currentPartlySun, step), 0, 1);
+    stamp([".....cccc...", "...ccwwwwc..", "..cwwwwwwwc.", ".cwwwwwwwwwc", "cwwwwwwwwwwc", ".dddddddddd."], 4, 5);
+  } else if (kind === "moon") {
+    stamp(moon, 3, 3);
+    stamp([step < 4 ? "m" : step < 8 ? "c" : "d"], 13, 3);
+    stamp([step < 8 ? "d" : step < 12 ? "c" : "m"], 12, 7);
   } else if (kind === "unknown") stamp([".cccc.", "cw..wc", "....wc", "...wc.", "..wc..", "..c...", "......", "..c..."], 5, 4);
   else if (kind === "wind") {
     stamp(["........cc..", ".......c..c.", ".cccccccccc.", "............", "cccccccc....", "........c...", "..ccccccc...", "............", ".ccccc......"], 2, 4);
@@ -145,9 +142,11 @@ export function weatherIcon(kind: WeatherIcon, phase = 0): string[] {
     stamp(cloud, 0, 1);
     stamp([".cccccc.ccccc.", "..............", "ccc.ccccccc...", "..............", "..cccccc.ccccc"], drift, 10);
   } else {
-    const partly = kind === "partly" || kind === "partly-night";
-    if (partly) stamp(kind === "partly" ? sun : moon, 1, 0);
-    if (kind === "partly-night") stamp([step < 8 ? "m" : "d"], 12, 3);
+    const partly = kind === "partly-night";
+    if (partly) {
+      stamp(moon, 1, 0);
+      stamp([step < 8 ? "m" : "d"], 12, 3);
+    }
     stamp(cloud, kind === "cloud" || partly ? drift : 0, partly ? 7 : 2);
     if (kind === "rain") rain([4, 9, 13]);
     if (kind === "snow") flakes([3, 10], "w");
@@ -172,7 +171,55 @@ function iconStamper(pixels: string[][]) {
 }
 
 const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
-const forecastSun = ["....s....", ".s.....s.", "..sssss..", "..ssoos..", "ssssoosss", "..sssss..", ".s.....s.", "....s...."];
+const currentSun = [
+  "......y......",
+  ".y....s....y.",
+  "..s.......s..",
+  ".....sss.....",
+  "....sssss....",
+  "...sssssss...",
+  "ys.sssssss.sy",
+  "...sssssss...",
+  "....sssss....",
+  ".....ooo.....",
+  "..s.......s..",
+  ".y....s....y.",
+  "......y......",
+];
+const currentPartlySun = [
+  ".....y.....",
+  ".y...s...y.",
+  "..s.....s..",
+  "....sss....",
+  "...sssss...",
+  "..sssssss..",
+  "ys.ssssss..",
+  "..sssssss..",
+  "...sssss...",
+  "....ooo....",
+];
+const forecastSun = [
+  "....y....",
+  ".y.....y.",
+  "...sss...",
+  "y.sssss.y",
+  "...ooo...",
+  ".y.....y.",
+  "....y....",
+];
+const forecastPartlySun = [
+  "...y....",
+  ".y...y..",
+  "..sss...",
+  "y.sss...",
+  "..oss...",
+  ".y...y..",
+];
+
+function sunlight(rows: string[], step: number): string[] {
+  const ray = step < 4 || step >= 12 ? "s" : step < 6 || step >= 10 ? "h" : "o";
+  return rows.map((row) => row.replaceAll("y", ray));
+}
 const forecastMoon = ["...mmm...", "..mm.....", ".mm......", ".mm......", ".mmm.....", "..mmmm...", "...mmm..."];
 
 /** A wide, low sprite keeps space for two temperature columns. */
@@ -180,7 +227,6 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   const pixels = Array.from({ length: 8 }, () => Array<string>(13).fill("."));
   const stamp = iconStamper(pixels);
   const drift = step >= 5 && step < 13 ? 1 : 0;
-  const ray = step < 4 || step >= 12 ? "s" : step < 8 ? "o" : "a";
   const rain = (base: number, offset: number) => {
     const fall = Math.floor(((step + offset) % 8) / 2);
     const x = base - Math.floor(fall / 2);
@@ -195,15 +241,15 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   };
 
   if (kind === "sun") {
-    stamp(forecastSun, 2, 0);
-    stamp([ray], 6, 0);
-    stamp([ray], 6, 7);
+    stamp(sunlight(forecastSun, step), 2, 0);
   } else if (kind === "moon") {
     stamp(forecastMoon, 2, 1);
     stamp([step < 8 ? "c" : "m"], 10, 2);
-  } else if (kind === "partly" || kind === "partly-night") {
-    if (kind === "partly") stamp([".." + ray + "..", "s.s.s", ".sss.", "s.s.s"], 1, 0);
-    else stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
+  } else if (kind === "partly") {
+    stamp(sunlight(forecastPartlySun, step), 0, 0);
+    stamp(["...ccc...", "..cwwwcc.", ".cwwwwwwc", "cwwwwwwwc", ".ddddddd."], 3, 3);
+  } else if (kind === "partly-night") {
+    stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
     stamp(["..ccc....", ".cwwwcc..", "cwwwwwwc.", ".dddddd.."], 3 + drift, 4);
   } else if (kind === "cloud") {
     stamp(forecastCloud, drift, 2);
