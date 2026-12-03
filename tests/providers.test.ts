@@ -12,15 +12,32 @@ describe("providers", () => {
           properties: {
             forecast: "https://api.weather.gov/gridpoints/EAX/39,55/forecast",
             forecastZone: "https://api.weather.gov/zones/forecast/MOZ037",
+            observationStations: "https://api.weather.gov/gridpoints/EAX/39,55/stations",
           },
         });
+      }
+      if (url.endsWith("/stations")) {
+        return jsonResponse({ observationStations: ["https://api.weather.gov/stations/KOLD", "https://api.weather.gov/stations/KNEW"] });
+      }
+      if (url.includes("/observations/latest")) {
+        return jsonResponse({ properties: {
+          timestamp: url.includes("KOLD") ? "2026-06-28T08:00:00Z" : "2026-06-28T11:45:00Z",
+          temperature: { value: 10, unitCode: "wmoUnit:degC" },
+          textDescription: "Light Rain",
+          icon: "https://api.weather.gov/icons/land/day/rain",
+        } });
       }
       if (url.includes("/forecast")) {
         return jsonResponse({
           properties: {
             periods: [
-              { temperature: 72, shortForecast: "Partly Cloudy", windSpeed: "6 mph", isDaytime: true },
-              { temperature: 52, shortForecast: "Clear", isDaytime: false },
+              { temperature: 72, shortForecast: "Partly Cloudy", windSpeed: "6 mph", isDaytime: true, startTime: "2026-06-28T07:00:00-05:00" },
+              { temperature: 52, shortForecast: "Clear", isDaytime: false, startTime: "2026-06-28T19:00:00-05:00" },
+              { temperature: 76, shortForecast: "Sunny", isDaytime: true, startTime: "2026-06-29T06:00:00-05:00" },
+              { temperature: 49, shortForecast: "Clear", isDaytime: false, startTime: "2026-06-29T19:00:00-05:00" },
+              { temperature: 78, shortForecast: "Rain", isDaytime: true, startTime: "2026-06-30T06:00:00-05:00" },
+              { temperature: 57, shortForecast: "Rain", isDaytime: false, startTime: "2026-06-30T19:00:00-05:00" },
+              { temperature: 80, shortForecast: "Sunny", isDaytime: true, startTime: "2026-07-01T06:00:00-05:00" },
             ],
           },
         });
@@ -45,6 +62,14 @@ describe("providers", () => {
 
     expect(result.health.status).toBe("ok");
     expect(result.snapshot.forecast).toMatchObject({ temperature: 72, isDaytime: true, high: 72, low: 52 });
+    expect(result.snapshot.forecast?.current).toEqual({
+      temperature: 50, shortForecast: "Light Rain", isDaytime: true, observedAt: "2026-06-28T11:45:00Z",
+    });
+    expect(result.snapshot.forecast?.days).toEqual([
+      { date: "2026-06-28", high: 72, low: 52, shortForecast: "Partly Cloudy" },
+      { date: "2026-06-29", high: 76, low: 49, shortForecast: "Sunny" },
+      { date: "2026-06-30", high: 78, low: 57, shortForecast: "Rain" },
+    ]);
     expect(result.snapshot.alerts[0]?.severity).toBe("warning");
   });
 

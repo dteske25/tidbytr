@@ -27,7 +27,7 @@ describe("weather display semantics", () => {
   it("keeps all animation frames on the grid and missing-data artwork static", () => {
     for (const kind of ["sun", "moon", "partly", "partly-night", "cloud", "rain", "snow", "storm", "fog", "wind", "ice", "mix"] as const) {
       const frames = weatherIconFrames(kind);
-      expect(frames).toHaveLength(8);
+      expect(frames).toHaveLength(16);
       expect(frames).toEqual(weatherIconFrames(kind));
       expect(new Set(frames.map((rows) => rows.join(""))).size).toBeGreaterThan(1);
       for (const rows of frames) {

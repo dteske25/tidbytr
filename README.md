@@ -43,7 +43,7 @@ API acceptance confirms a server response, not physical display. Outbound HTTPS 
 ## Upgrade from 0.5 / HDK
 
 1. Back up the existing add-on and note its settings. If you flashed HDK, restore production firmware using [HDK's Back to Normal instructions](https://github.com/tidbyt/hdk#back-to-normal) for Gen 2. If already on stock firmware, no firmware change is needed. This server does not flash the device.
-2. Refresh/check for updates in the HA Add-on Store and update Tidbytr to **0.11.0**. HA builds from the versioned `tidbytr/source.tar.gz` bundle.
+2. Refresh/check for updates in the HA Add-on Store and update Tidbytr to **0.12.0**. HA builds from the versioned `tidbytr/source.tar.gz` bundle.
 3. Enter `tidbyt_api_token` and `tidbyt_device_id`, keeping your location, timezone, teams, and quiet hours.
 4. Remove the obsolete `display_base_url` option and any retained port 8788 mapping. Save and restart. The old `/current.webp` firmware feed is no longer served.
 5. Open the dashboard, check API acceptance, then try Show now and observe the actual device and animated weather app.
@@ -133,9 +133,9 @@ Star flight is a smooth four-second loop at 20 frames per second, with 64 stars 
 
 ## Screen artwork
 
-Renderer changes use the [64×32 display-design skill](.agents/skills/64x32-display-design/SKILL.md). It covers pixel budgets, typography, native artwork, animation, and visual review. Weather uses condition-specific day/night icons on two-second loops while all text stays still. Wind and the full scrolling forecast paragraph are omitted to preserve readability.
+Renderer changes use the [64×32 display-design skill](.agents/skills/64x32-display-design/SKILL.md). It covers pixel budgets, typography, native artwork, animation, and visual review. Weather opens with four seconds of current conditions and icon animation, then shows an eleven-second forecast with up to three daily columns. Orange temperatures are highs and blue temperatures are lows. The first view shows `FCST` when a recent NWS station reading is unavailable.
 
-![Animated sun, rain, and thunderstorm previews](docs/assets/weather/pixlet-preview.gif)
+![Tidbyt weather switching from current conditions to a three-day forecast](docs/assets/weather/pixlet-current-to-three-day.gif)
 
 `pnpm render:weather` regenerates native PNG/WebP, GIF previews, contact sheets, and motion filmstrips for both renderers. Physical-device playback still requires validation.
 

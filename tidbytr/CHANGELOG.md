@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- Show current NWS station conditions before a three-day forecast in the existing weather slot.
+- Refine native weather sprites with steadier silhouettes and smoother precipitation and lighting.
+
 ## 0.11.0
 
 - Organize the dashboard into Display, Screens, Settings, and Diagnostics.

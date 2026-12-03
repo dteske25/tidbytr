@@ -7,7 +7,7 @@ import { PixletRenderer } from "../src/renderer/pixlet.js";
 import { SharpRenderer } from "../src/renderer/renderer.js";
 import { WEATHER_FRAME_COUNT, WEATHER_FRAME_DELAY_MS, type ForecastDisplayInput } from "../src/renderer/weather.js";
 
-const destination = path.join(process.cwd(), "docs/assets/weather");
+const destination = path.resolve(process.argv[2] ?? "docs/assets/weather");
 const config: RuntimeConfig = { ...defaultOptions(), dataDir: "/tmp/tidbytr-weather", host: "127.0.0.1", port: 0 };
 const now = new Date("2026-06-28T12:00:00Z");
 const cases: Array<[string, ForecastDisplayInput]> = [
@@ -24,6 +24,15 @@ const cases: Array<[string, ForecastDisplayInput]> = [
   ["ice", { temperature: 27, high: 32, low: 18, shortForecast: "Freezing Rain" }],
   ["mix", { temperature: 33, high: 37, low: 28, shortForecast: "Rain And Snow" }],
   ["unavailable", {}],
+  ["current-to-three-day", {
+    temperature: 33, high: 33, low: 14, shortForecast: "Snow",
+    current: { temperature: 24, shortForecast: "Light Snow", isDaytime: true, observedAt: now.toISOString() },
+    days: [
+      { date: "2026-06-28", shortForecast: "Snow", high: 33, low: 14 },
+      { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 29, low: -2 },
+      { date: "2026-06-30", shortForecast: "Sunny", high: 37, low: 0 },
+    ],
+  }],
 ];
 type Tile = { input: Buffer; left: number; top: number };
 const reviewHeight = 16 + Math.ceil(cases.length / 3) * 144;

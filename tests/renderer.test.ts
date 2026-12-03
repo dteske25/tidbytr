@@ -295,6 +295,50 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
     }
   });
 
+  it("shows current conditions for four seconds and holds three forecast columns for eleven seconds", async () => {
+    const payload = {
+      temperature: 25, shortForecast: "Snow",
+      current: { temperature: 0, shortForecast: "Light Snow", observedAt: "2026-06-28T11:45:00Z" },
+      days: [
+        { date: "2026-06-28", shortForecast: "Snow", high: 0, low: -12 },
+        { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 30 },
+        { date: "2026-06-30", shortForecast: "Sunny", high: 100, low: 9 },
+      ],
+    };
+    for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
+      const frame = await renderer.render(panel("forecast", payload), new Date("2026-06-28T12:00:00Z"), testConfig());
+      await validateDisplayFrame(frame);
+      const metadata = await sharp(frame.webp, { animated: true }).metadata();
+      const delays = metadata.delay!;
+      const pixels = await sharp(frame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
+      const overviewText = new Set<string>();
+      const forecastFrames = new Set<string>();
+      let elapsed = 0;
+      const pageBytes = 64 * 32 * 4;
+      for (const [index, delay] of delays.entries()) {
+        const data = Buffer.from(pixels.subarray(index * pageBytes, (index + 1) * pageBytes));
+        if (elapsed < 4000) {
+          expect(elapsed + delay).toBeLessThanOrEqual(4000);
+          for (let y = 1; y < 17; y++) data.fill(0, (y * 64 + 3) * 4, (y * 64 + 19) * 4);
+          overviewText.add(hash(data));
+        } else {
+          forecastFrames.add(hash(data));
+          const image = { data, width: 64, height: 32, channels: 4 };
+          for (const x of [0, 21, 42]) {
+            for (const [y, height] of [[2, 5], [9, 8], [19, 5], [25, 5]] as const) {
+              expect(litPixels(image, { x: x + 1, y, width: 19, height })).toBeGreaterThan(2);
+            }
+          }
+        }
+        elapsed += delay;
+      }
+      expect(elapsed).toBe(15000);
+      expect(overviewText.size).toBe(1);
+      expect(forecastFrames.size).toBe(1);
+      expect([...overviewText]).not.toEqual([...forecastFrames]);
+    }
+  });
+
   it("uses different actual artwork for sunny, rain, snow, and clear nights", async () => {
     const renderer = new PixletRenderer();
     const icons = [];
