@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- Arrange the three-day weather forecast in centered columns with amber highs and blue lows.
+
 ## 0.12.1
 
 - Apply the shared charcoal and deep red theme to the web dashboard.

@@ -26,7 +26,7 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
   const current = forecast.current;
   const { icon, label } = condition(current?.shortForecast ?? forecast.shortForecast ?? "", (current?.isDaytime ?? forecast.isDaytime) !== false);
   const frames = weatherIconFrames(icon);
-  const days = (forecast.days ?? []).slice(0, 3).flatMap((day, index) => {
+  const parsedDays = (forecast.days ?? []).slice(0, 3).flatMap((day, index) => {
     const date = new Date(day.date);
     if (!Number.isFinite(date.getTime())) return [];
     const dayIcon = condition(day.shortForecast ?? "", true).icon;
@@ -34,9 +34,23 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
       forecastIcon(dayIcon, (phase + index * 5) % WEATHER_FRAME_COUNT));
     return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), iconFrames }];
   });
+  const days = parsedDays.map((day, index) => {
+    const center = forecastCenter(index, parsedDays.length);
+    const labels = [
+      centeredLabel(day.name, center, 2, "t"),
+      centeredLabel(day.high, center, 19, "s"),
+      centeredLabel(day.low, center, 25, "b"),
+    ];
+    return {
+      ...day,
+      labels,
+      iconX: centeredIconX(day.iconFrames, center),
+      dividerX: index ? Math.floor(index * 64 / parsedDays.length) : null,
+    };
+  });
   const digits = temperature(current?.temperature ?? forecast.temperature);
   const featured = days.length > 0 ? featuredTemperature(digits) : undefined;
-  const transition = featured ? weatherTransition(icon, frames) : [];
+  const transition = featured ? weatherTransition(icon, frames, forecastCenter(0, days.length)) : [];
   return {
     temp: `${digits}F`, high: `HI ${temperature(forecast.high)}`,
     low: `LO ${temperature(forecast.low)}`, summary: label, iconKind: icon, icon: frames[0]!,
@@ -48,16 +62,47 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
 }
 type WeatherTransitionFrame =
   | { kind: "outgoing"; icon: string[]; x: number; y: number; text: string }
-  | { kind: "incoming"; phase: number; rows: number }
+  | { kind: "incoming"; phase: number; columns: number }
   | { kind: "handoff"; icon: string[]; x: number; y: number };
 
-function weatherTransition(kind: WeatherIcon, frames: string[][]): WeatherTransitionFrame[] {
+function forecastCenter(index: number, count: number): number {
+  return (index + 0.5) * 64 / count - 0.5;
+}
+
+function centeredLabel(value: string, center: number, y: number, color: string) {
+  const glyphs = [...value].map(glyphFor);
+  const rows = Array.from({ length: 5 }, (_, index) => glyphs.map((glyph) =>
+    glyph[index]!.replaceAll("1", color).replaceAll("0", ".")).join("."));
+  return { rows, x: Math.round(center - (rows[0]!.length - 1) / 2), y };
+}
+
+// Use a single alignment for the whole cycle so individual drops and rays do not shift the icon.
+function centeredIconX(frames: string[][], center: number): number {
+  let left = Infinity;
+  let right = -Infinity;
+  for (const frame of frames) {
+    for (const row of frame) {
+      for (const [x, pixel] of [...row].entries()) {
+        if (pixel === ".") continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+    }
+  }
+  return Math.round(center - (left + right) / 2);
+}
+
+function weatherTransition(kind: WeatherIcon, frames: string[][], center: number): WeatherTransitionFrame[] {
+  const phase = CURRENT_FRAME_COUNT % WEATHER_FRAME_COUNT;
+  const compact = Array.from({ length: WEATHER_FRAME_COUNT }, (_, step) => forecastIcon(kind, step));
+  const destination = centeredIconX(compact, center);
+  const shift = Math.round((center - 11.5) / 3);
   return [
-    { kind: "outgoing", icon: frames[CURRENT_FRAME_COUNT % frames.length]!, x: 7, y: 6, text: "#91A0AD" },
-    { kind: "outgoing", icon: forecastIcon(kind, (CURRENT_FRAME_COUNT + 1) % WEATHER_FRAME_COUNT), x: 11, y: 8, text: "#4F5E6B" },
-    { kind: "handoff", icon: forecastIcon(kind, (CURRENT_FRAME_COUNT + 2) % WEATHER_FRAME_COUNT), x: 14, y: 6 },
-    { kind: "incoming", phase: 0, rows: 1 },
-    { kind: "incoming", phase: 1, rows: 2 },
+    { kind: "outgoing", icon: frames[CURRENT_FRAME_COUNT % frames.length]!, x: 4 + shift, y: 6, text: "#91A0AD" },
+    { kind: "outgoing", icon: compact[(phase + 1) % WEATHER_FRAME_COUNT]!, x: destination - shift, y: 8, text: "#4F5E6B" },
+    { kind: "handoff", icon: compact[(phase + 2) % WEATHER_FRAME_COUNT]!, x: destination, y: 9 },
+    { kind: "incoming", phase: 0, columns: 1 },
+    { kind: "incoming", phase: 1, columns: 2 },
   ];
 }
 
