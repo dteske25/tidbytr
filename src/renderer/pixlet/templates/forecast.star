@@ -21,10 +21,6 @@ def icon_widgets(rows, palette, left, top):
 def small_text(content, color, x, y):
     return place(render.Text(content = content, font = "tom-thumb", color = color), x, y)
 
-def right_text(content, color, edge, y):
-    text_width = 4 * len(content) - 1
-    return small_text(content, color, edge - text_width, y)
-
 def divider():
     return place(render.Box(width = 61, height = 1, color = "#293945"), 2, 5)
 
@@ -37,31 +33,20 @@ def featured_text(display, background, dim = None):
         small_text(display["summary"], dim or "#CBD5DF", 2, 26),
     ] + icon_widgets(temperature["rows"], {"t": dim or display["palette"]["t"]}, temperature["x"], temperature["y"])
 
-def days_labels(days, background):
-    high = "#FFD15C"
-    low = "#65BFFF"
-    high_edge = 47
-    low_edge = 63
-    labels = [
-        background,
-        right_text("HI", high, high_edge, 0),
-        right_text("LO", low, low_edge, 0),
-        divider(),
-    ]
-    for index, day in enumerate(days):
-        y = 8 + index * 9
-        labels.extend([
-            small_text(day["name"], "#F5F4ED", 2, y),
-            right_text(day["high"], high, high_edge, y),
-            right_text(day["low"], low, low_edge, y),
-        ])
+def days_labels(days, palette, background):
+    labels = [background]
+    for day in days:
+        if day["dividerX"] != None:
+            labels.append(place(render.Box(width = 1, height = 28, color = "#293945"), day["dividerX"], 2))
+        for label in day["labels"]:
+            labels.extend(icon_widgets(label["rows"], palette, label["x"], label["y"]))
     return labels
 
 def day_icons(days, palette, phase):
     icons = []
-    for index, day in enumerate(days):
+    for day in days:
         sprites = day["iconFrames"]
-        icons.extend(icon_widgets(sprites[phase % len(sprites)], palette, 16, 6 + index * 9))
+        icons.extend(icon_widgets(sprites[phase % len(sprites)], palette, day["iconX"], 9))
     return icons
 
 def main(config):
@@ -90,13 +75,13 @@ def main(config):
             if frame["kind"] == "outgoing":
                 children = featured_text(display, background, frame["text"]) + icon_widgets(frame["icon"], palette, frame["x"], frame["y"])
             elif frame["kind"] == "handoff":
-                children = days_labels([], background) + icon_widgets(frame["icon"], palette, frame["x"], frame["y"])
+                children = [background] + icon_widgets(frame["icon"], palette, frame["x"], frame["y"])
             else:
-                visible = days[:frame["rows"]]
-                children = days_labels(visible, background) + day_icons(visible, palette, frame["phase"])
+                visible = days[:frame["columns"]]
+                children = days_labels(visible, palette, background) + day_icons(visible, palette, frame["phase"])
             frames.append(render.Stack(children = children))
 
-        labels = days_labels(days, background)
+        labels = days_labels(days, palette, background)
         day_pages = [render.Stack(children = labels + day_icons(days, palette, phase)) for phase in range(max([len(day["iconFrames"]) for day in days]))]
         remaining = display["forecastFrameCount"] - len(display["transition"])
         frames.extend([day_pages[(i + 2) % len(day_pages)] for i in range(remaining)])

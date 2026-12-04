@@ -314,15 +314,21 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
       const overviewText = new Set<string>();
       const forecastText = new Set<string>();
       const transitionStarts: number[] = [];
-      const iconHashes = Array.from({ length: 3 }, () => new Set<string>());
+      const columns = [
+        { x: 0, width: 21, center: 10 },
+        { x: 22, width: 20, center: 31.5 },
+        { x: 43, width: 20, center: 53 },
+      ];
+      const iconHashes = columns.map(() => new Set<string>());
+      const iconBounds = columns.map(() => new Set<number>());
       let elapsed = 0;
       const pageBytes = 64 * 32 * 4;
       for (const [index, delay] of delays.entries()) {
         const data = Buffer.from(pixels.subarray(index * pageBytes, (index + 1) * pageBytes));
         const image = { data, width: 64, height: 32, channels: 4 };
         expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
-        expect(litPixels(image, { x: 2, y: 5, width: 61, height: 1 })).toBe(61);
         if (elapsed < 5000) {
+          expect(litPixels(image, { x: 2, y: 5, width: 61, height: 1 })).toBe(61);
           expect(elapsed + delay).toBeLessThanOrEqual(5000);
           expect(litPixels(image, { x: 25, y: 7, width: 38, height: 17 })).toBeGreaterThan(80);
           expect(litPixels(image, { x: 2, y: 26, width: 52, height: 5 })).toBeGreaterThan(10);
@@ -330,27 +336,33 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
           overviewText.add(hash(data));
         } else if (elapsed < 5625) {
           transitionStarts.push(elapsed);
-          const firstDay = litPixels(image, { x: 2, y: 8, width: 5, height: 5 });
-          const secondDay = litPixels(image, { x: 2, y: 17, width: 5, height: 5 });
-          expect(firstDay > 0).toBe(elapsed >= 5375);
-          expect(secondDay > 0).toBe(elapsed >= 5500);
-          expect(litPixels(image, { x: 4, y: 6, width: 23, height: 17 })).toBeGreaterThan(5);
-        } else {
-          for (const top of [6, 15, 24]) {
-            for (const [x, width] of [[2, 11], [32, 15], [48, 15]] as const) {
-              expect(litPixels(image, { x, y: top + 2, width, height: 5 })).toBeGreaterThan(2);
+          if (elapsed >= 5250) {
+            for (const [index, { x, width }] of columns.entries()) {
+              const weekday = litPixels(image, { x, y: 2, width, height: 5 });
+              expect(weekday > 0).toBe(index < (elapsed - 5250) / 125);
             }
-            expect(litPixels(image, { x: 16, y: top, width: 13, height: 8 })).toBeGreaterThan(5);
           }
-          for (const [row, top] of [6, 15, 24].entries()) {
+          expect(litPixels(image, { x: 0, y: 8, width: 21, height: 15 })).toBeGreaterThan(5);
+        } else {
+          for (const [index, { x, width, center }] of columns.entries()) {
+            for (const y of [2, 19, 25]) {
+              const lit = Array.from({ length: width }, (_, offset) => x + offset)
+                .filter((xx) => litPixels(image, { x: xx, y, width: 1, height: 5 }) > 0);
+              expect(lit.length).toBeGreaterThan(2);
+              expect(Math.abs((lit[0]! + lit.at(-1)!) / 2 - center)).toBeLessThanOrEqual(0.5);
+            }
+            expect(litPixels(image, { x, y: 9, width, height: 8 })).toBeGreaterThan(5);
+            for (let xx = x; xx < x + width; xx++) {
+              if (litPixels(image, { x: xx, y: 9, width: 1, height: 8 }) > 0) iconBounds[index]!.add(xx);
+            }
             const iconRows = [];
-            for (let y = top; y < top + 8; y++) {
-              const start = (y * 64 + 16) * 4;
-              const end = start + 13 * 4;
+            for (let y = 9; y < 17; y++) {
+              const start = (y * 64 + x) * 4;
+              const end = start + width * 4;
               iconRows.push(Buffer.from(data.subarray(start, end)));
               data.fill(0, start, end);
             }
-            iconHashes[row]!.add(hash(Buffer.concat(iconRows)));
+            iconHashes[index]!.add(hash(Buffer.concat(iconRows)));
           }
           forecastText.add(hash(data));
         }
@@ -361,7 +373,11 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
       expect(overviewText.size).toBe(1);
       expect(forecastText.size).toBe(1);
       expect([...overviewText]).not.toEqual([...forecastText]);
-      for (const icons of iconHashes) expect(icons.size).toBeGreaterThan(1);
+      for (const [index, icons] of iconHashes.entries()) {
+        expect(icons.size).toBeGreaterThan(1);
+        const pixels = [...iconBounds[index]!];
+        expect(Math.abs((Math.min(...pixels) + Math.max(...pixels)) / 2 - columns[index]!.center)).toBeLessThanOrEqual(0.5);
+      }
     }
   });
 

@@ -56,10 +56,9 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
           if (frame.kind === "outgoing") {
             renderFeaturedWeather(page, display, frame.icon, frame.x, frame.y, frame.text);
           } else if (frame.kind === "handoff") {
-            renderWeatherDays(page, display, 0, 0);
             drawWeatherIcon(page, frame.icon, frame.x, frame.y, display.palette);
           } else {
-            renderWeatherDays(page, display, frame.phase, frame.rows);
+            renderWeatherDays(page, display, frame.phase, frame.columns);
           }
           canvases.push(page);
         }
@@ -155,20 +154,12 @@ function drawWeatherDivider(canvas: PixelCanvas): void {
 }
 
 function renderWeatherDays(canvas: PixelCanvas, display: ReturnType<typeof weatherDisplay>, phase: number, visibleDays = display.days.length): void {
-  const high = hexColor("#FFD15C");
-  const low = hexColor("#65BFFF");
-  const highEdge = 47;
-  const lowEdge = 63;
-  canvas.drawText("HI", highEdge - canvas.measureText("HI"), 0, high);
-  canvas.drawText("LO", lowEdge - canvas.measureText("LO"), 0, low);
-  drawWeatherDivider(canvas);
-  for (const [index, day] of display.days.slice(0, visibleDays).entries()) {
-    const top = 6 + index * 9;
-    const y = top + 2;
-    canvas.drawText(day.name, 2, y, COLORS.ink);
-    drawWeatherIcon(canvas, day.iconFrames[phase % day.iconFrames.length]!, 16, top, display.palette);
-    canvas.drawText(day.high, highEdge - canvas.measureText(day.high), y, high);
-    canvas.drawText(day.low, lowEdge - canvas.measureText(day.low), y, low);
+  for (const day of display.days.slice(0, visibleDays)) {
+    if (day.dividerX !== null) canvas.fillRect(day.dividerX, 2, 1, 28, hexColor("#293945"));
+    for (const label of day.labels) {
+      drawWeatherIcon(canvas, label.rows, label.x, label.y, display.palette);
+    }
+    drawWeatherIcon(canvas, day.iconFrames[phase % day.iconFrames.length]!, day.iconX, 9, display.palette);
   }
 }
 
