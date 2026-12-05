@@ -23,7 +23,7 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
 
   switch (panel.kind) {
     case "clock":
-      renderClock(canvas, now, (panel.payload as { timezone?: string } | null)?.timezone, nowPlaying.length > 0);
+      renderClock(canvas, now, (panel.payload as { timezone?: string } | null)?.timezone);
       break;
     case "baby-age": {
       const baby = panel.payload as { birthDate: string; name: string; timezone: string; style?: "boy" | "girl" | "neutral" };
@@ -82,18 +82,9 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
   }
 
   const { frames, delays } = panel.kind === "clock" && nowPlaying.length
-    ? tickerFrames(canvas, nowPlaying)
+    ? tickerFrames(canvas.raw(), nowPlaying)
     : { frames: canvases.map((page) => page.raw()), delays: Array(canvases.length).fill(frameDelay) };
-  const webp = await sharp(Buffer.concat(frames), {
-    raw: {
-      width: 64,
-      height: 32 * frames.length,
-      pageHeight: 32,
-      channels: 4,
-    },
-  })
-    .webp({ lossless: true, quality: 100, loop: 0, delay: delays })
-    .toBuffer();
+  const webp = await encodeDisplayFrames(frames, delays);
 
   return {
     panelId: panel.id,
@@ -106,13 +97,23 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
   };
 }
 
-function renderClock(canvas: PixelCanvas, now: Date, timezone = "UTC", compact = false): void {
+export function encodeDisplayFrames(frames: Buffer[], delays: number[]): Promise<Buffer> {
+  return sharp(Buffer.concat(frames), {
+    raw: {
+      width: 64,
+      height: 32 * frames.length,
+      pageHeight: 32,
+      channels: 4,
+    },
+  })
+    .webp({ lossless: true, quality: 100, loop: 0, delay: delays })
+    .toBuffer();
+
+}
+
+function renderClock(canvas: PixelCanvas, now: Date, timezone = "UTC"): void {
   const display = clockDisplay(now, timezone);
-  canvas.drawText(display.time, Math.floor((64 - canvas.measureText(display.time, 3)) / 2), compact ? 1 : 3, COLORS.white, 3);
-  if (compact) {
-    canvas.drawText(display.date, Math.floor((64 - canvas.measureText(display.date)) / 2), 18, COLORS.muted);
-    return;
-  }
+  canvas.drawText(display.time, Math.floor((64 - canvas.measureText(display.time, 3)) / 2), 3, COLORS.white, 3);
   canvas.fillRect(2, 21, 60, 1, COLORS.red);
   canvas.drawText(display.date, Math.floor((64 - canvas.measureText(display.date)) / 2), 25, COLORS.white);
 }

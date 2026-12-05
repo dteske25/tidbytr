@@ -1,22 +1,21 @@
 import type { NowPlaying } from "../core/types.js";
-import { COLORS, PixelCanvas, type Rgba } from "./canvas.js";
+import { COLORS, PixelCanvas } from "./canvas.js";
 import { glyphFor, glyphWidth } from "./pixelFont.js";
 
-const divider: Rgba = [41, 57, 69, 255];
+const dateStartRow = 24;
 const sourceIcons = {
   spotify: { color: COLORS.green, rows: ["...##", "..#.#", "..#..", "###..", "##..."] },
   steam: { color: COLORS.blue, rows: [".....", ".###.", "##.##", "#####", "#...#"] },
 };
 
-export function tickerFrames(clock: PixelCanvas, entries: readonly NowPlaying[]) {
+export function tickerFrames(clock: Buffer, entries: readonly NowPlaying[]) {
   const delays: number[] = [];
   const frames: Buffer[] = [];
-  const base = clock.raw();
   const ticker = new PixelCanvas();
   const left = 9;
   const right = 63;
   const viewport = right - left;
-  const top = 27;
+  const top = 25;
 
   for (const entry of entries) {
     const text = [entry.title, entry.artist].filter(Boolean).join(" - ")
@@ -30,8 +29,7 @@ export function tickerFrames(clock: PixelCanvas, entries: readonly NowPlaying[])
     const icon = sourceIcons[entry.source];
 
     for (const [index, offset] of offsets.entries()) {
-      ticker.fillRect(0, 25, 64, 7, COLORS.black);
-      ticker.fillRect(0, 25, 64, 1, divider);
+      ticker.fillRect(0, dateStartRow, 64, 32 - dateStartRow, COLORS.black);
       for (const [row, pixels] of icon.rows.entries()) {
         for (const [column, pixel] of [...pixels].entries()) {
           if (pixel === "#") ticker.setPixel(2 + column, top + row, icon.color);
@@ -49,7 +47,7 @@ export function tickerFrames(clock: PixelCanvas, entries: readonly NowPlaying[])
         x += glyphWidth(char) + 1;
       }
       const frame = ticker.raw();
-      base.copy(frame, 0, 0, 25 * 64 * 4);
+      clock.copy(frame, 0, 0, dateStartRow * 64 * 4);
       frames.push(frame);
       delays.push(offsets.length === 1 ? 3000 : index === 0 || index === offsets.length - 1 ? 1200 : 90);
     }

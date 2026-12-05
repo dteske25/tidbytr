@@ -3,10 +3,12 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import type { FrameBundle, NowPlaying, Panel, RuntimeConfig } from "../core/types.js";
 import { weatherDisplay, type ForecastDisplayInput } from "./weather.js";
 import { clockDisplay, babyAgeDisplay } from "./local-screens.js";
-import { SharpRenderer } from "./renderer.js";
+import { encodeDisplayFrames, SharpRenderer } from "./renderer.js";
+import { tickerFrames } from "./now-playing.js";
 import type { DisplayRenderer } from "./types.js";
 
 export interface PixletProcessRunner {
@@ -44,8 +46,7 @@ export class PixletRenderer implements DisplayRenderer {
   }
 
   async render(panel: Panel, now: Date, config: RuntimeConfig, nowPlaying?: readonly NowPlaying[]): Promise<FrameBundle> {
-    // Keep the ticker animation identical across both renderer modes.
-    if (!supportedPixletPanels.has(panel.kind) || (panel.kind === "clock" && nowPlaying?.length)) {
+    if (!supportedPixletPanels.has(panel.kind)) {
       return this.fallbackRenderer.render(panel, now, config, nowPlaying);
     }
 
@@ -78,7 +79,12 @@ export class PixletRenderer implements DisplayRenderer {
         { timeoutMs: this.timeoutMs + 500, cwd: tempDir },
       );
 
-      const webp = await readFile(outputPath);
+      let webp: Buffer = await readFile(outputPath);
+      if (panel.kind === "clock" && nowPlaying?.length) {
+        const clock = await sharp(webp).ensureAlpha().raw().toBuffer();
+        const { frames, delays } = tickerFrames(clock, nowPlaying);
+        webp = await encodeDisplayFrames(frames, delays);
+      }
       return {
         panelId: panel.id,
         width: 64,

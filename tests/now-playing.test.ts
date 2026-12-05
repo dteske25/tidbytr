@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -105,7 +105,7 @@ describe("now playing ticker", () => {
     }
   });
 
-  it("keeps the clock still and animates both sources within the bottom seven rows", async () => {
+  it("keeps the time and divider and animates both sources in the date row", async () => {
     const now = new Date("2026-06-28T12:07:00Z");
     const config = testConfig({ timezone: "UTC" });
     const panel = clockPanel(now.toISOString(), config.timezone);
@@ -116,24 +116,34 @@ describe("now playing ticker", () => {
     ] as const;
     const frame = await renderer.render(panel, now, config, activity);
     await validateDisplayFrame(frame);
-    expect((await new PixletRenderer().render(panel, now, config, activity)).webp).toEqual(frame.webp);
+    const normal = await renderer.render(panel, now, config);
+    const normalPixels = await sharp(normal.webp).ensureAlpha().raw().toBuffer();
 
     const { data, info } = await sharp(frame.webp, { animated: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const pageBytes = 64 * 32 * 4;
-    const clockBytes = 64 * 25 * 4;
+    const clockBytes = 64 * 24 * 4;
     expect(info.height / 32).toBeGreaterThan(3);
     const sourceColors = new Set<string>();
     const tickerText = new Set<string>();
     for (let offset = 0; offset < data.length; offset += pageBytes) {
-      expect(data.subarray(offset, offset + clockBytes)).toEqual(data.subarray(0, clockBytes));
-      const sourcePixel = offset + (30 * 64 + 3) * 4;
+      expect(data.subarray(offset, offset + clockBytes)).toEqual(normalPixels.subarray(0, clockBytes));
+      const sourcePixel = offset + (28 * 64 + 3) * 4;
       sourceColors.add(data.subarray(sourcePixel, sourcePixel + 3).toString("hex"));
-      const textPixel = offset + (27 * 64 + 9) * 4;
+      const textPixel = offset + (25 * 64 + 9) * 4;
       tickerText.add(data.subarray(textPixel, textPixel + 50 * 4).toString("hex"));
     }
     expect(sourceColors).toEqual(new Set(["22c55e", "38bdf8"]));
     expect(tickerText.size).toBeGreaterThan(3);
-    const normal = await renderer.render(panel, now, config);
     expect((await sharp(normal.webp).metadata()).pages ?? 1).toBe(1);
+
+    const pixletClock = new URL("../docs/assets/local/pixlet-clock-pm.webp", import.meta.url);
+    const pixlet = new PixletRenderer({ runner: { run: async (_command, args) => copyFile(pixletClock, args[2]!) } });
+    const pixletFrame = await pixlet.render(panel, now, config, activity);
+    await validateDisplayFrame(pixletFrame);
+    const pixletPixels = await sharp(pixletClock.pathname).ensureAlpha().raw().toBuffer();
+    const animatedPixels = await sharp(pixletFrame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
+    for (let offset = 0; offset < animatedPixels.length; offset += pageBytes) {
+      expect(animatedPixels.subarray(offset, offset + clockBytes)).toEqual(pixletPixels.subarray(0, clockBytes));
+    }
   });
 });
