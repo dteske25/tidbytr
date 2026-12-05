@@ -83,31 +83,28 @@ describe("weather display semantics", () => {
       expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom - 1).join(""))).size).toBe(1);
     }
   });
-  it.each(["Sunny", "Partly Cloudy"])("blinks two groups of ray tips for %s", (shortForecast) => {
-    const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
-    const icons = shortForecast === "Sunny" ? [display.iconFrames] : [display.iconFrames, display.days[0]!.iconFrames];
-    for (const frames of icons) {
-      const pixels = frames.map((frame) => frame.join(""));
-      const full = pixels[0]!;
-      const first = pixels[4]!;
-      const second = pixels[12]!;
-      expect(pixels.slice(0, 4)).toEqual(Array(4).fill(full));
-      expect(pixels.slice(4, 8)).toEqual(Array(4).fill(first));
-      expect(pixels.slice(8, 12)).toEqual(Array(4).fill(full));
-      expect(pixels.slice(12)).toEqual(Array(4).fill(second));
+  it.each(["Sunny", "Partly Cloudy"])("blinks two groups of current-condition ray tips for %s", (shortForecast) => {
+    const { iconFrames } = weatherDisplay({ shortForecast });
+    const pixels = iconFrames.map((frame) => frame.join(""));
+    const full = pixels[0]!;
+    const first = pixels[4]!;
+    const second = pixels[12]!;
+    expect(pixels.slice(0, 4)).toEqual(Array(4).fill(full));
+    expect(pixels.slice(4, 8)).toEqual(Array(4).fill(first));
+    expect(pixels.slice(8, 12)).toEqual(Array(4).fill(full));
+    expect(pixels.slice(12)).toEqual(Array(4).fill(second));
 
-      const omitted = (frame: string) => new Set([...full].flatMap((pixel, index) => {
-        if (frame[index] === pixel) return [];
-        expect(pixel).toBe("s");
-        expect(frame[index]).toBe(".");
-        return [index];
-      }));
-      const firstTips = omitted(first);
-      const secondTips = omitted(second);
-      expect(firstTips.size).toBeGreaterThan(0);
-      expect(secondTips.size).toBeGreaterThan(0);
-      expect([...firstTips].every((index) => !secondTips.has(index))).toBe(true);
-    }
+    const omitted = (frame: string) => new Set([...full].flatMap((pixel, index) => {
+      if (frame[index] === pixel) return [];
+      expect(pixel).toBe("s");
+      expect(frame[index]).toBe(".");
+      return [index];
+    }));
+    const firstTips = omitted(first);
+    const secondTips = omitted(second);
+    expect(firstTips.size).toBeGreaterThan(0);
+    expect(secondTips.size).toBeGreaterThan(0);
+    expect([...firstTips].every((index) => !secondTips.has(index))).toBe(true);
   });
   it("blinks all four forecast sun diagonals together while keeping its straight rays visible", () => {
     const { days } = weatherDisplay({ days: [{ date: "2026-06-28", shortForecast: "Sunny" }] });
@@ -117,6 +114,17 @@ describe("weather display semantics", () => {
       const diagonal = phase % 8 < 4 ? "s" : ".";
       expect([frame[1]![3], frame[1]![9], frame[7]![3], frame[7]![9]]).toEqual(Array(4).fill(diagonal));
       expect([frame[0]![6], frame[4]![2], frame[4]![10], frame[8]![6]]).toEqual(["s", "s", "s", "s"]);
+    }
+  });
+  it("blinks only the visible diagonal rays in the partly sunny forecast", () => {
+    const { days } = weatherDisplay({ days: [{ date: "2026-06-28", shortForecast: "Partly Sunny" }] });
+    const frames = days[0]!.iconFrames;
+    const lit = frames[0]!;
+    const rays = new Set(["1,1", "5,1", "1,5"]);
+    const dim = lit.map((row, y) => [...row].map((pixel, x) => rays.has(`${x},${y}`) ? "." : pixel).join(""));
+    for (const [x, y] of [[1, 1], [5, 1], [1, 5]] as const) expect(lit[y]![x]).toBe("s");
+    for (const [phase, frame] of frames.entries()) {
+      expect(frame).toEqual(phase % 8 < 4 ? lit : dim);
     }
   });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {

@@ -264,11 +264,11 @@ const forecastSun = [
 ];
 const forecastPartlySun = [
   "...s....",
-  ".z...y..",
+  ".z...z..",
   "..sss...",
   "s.sss...",
   "..oss...",
-  ".y...z..",
+  ".z...z..",
 ];
 
 function sunlight(rows: string[], step: number): string[] {
@@ -292,13 +292,14 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
     else stamp(["." + color + ".", color.repeat(3)], x, 4 + fall);
   };
 
+  const rayStep = step % (WEATHER_FRAME_COUNT / 2);
   if (kind === "sun") {
-    stamp(sunlight(forecastSun, step % (WEATHER_FRAME_COUNT / 2)), 2, 0);
+    stamp(sunlight(forecastSun, rayStep), 2, 0);
   } else if (kind === "moon") {
     stamp(forecastMoon, 2, 1);
     stamp([step < 8 ? "c" : "m"], 10, 2);
   } else if (kind === "partly") {
-    stamp(sunlight(forecastPartlySun, step), 0, 0);
+    stamp(sunlight(forecastPartlySun, rayStep), 0, 0);
     stamp(["...ccc...", "..cwwwcc.", ".cwwwwwwc", "cwwwwwwwc", ".ddddddd."], 3, 3);
   } else if (kind === "partly-night") {
     stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
