@@ -8,6 +8,7 @@ describe("Home Assistant Ingress frontend paths", () => {
     expect(appBasePath("/api/hassio_ingress/abc123")).toBe("/api/hassio_ingress/abc123/");
     expect(appBasePath("/api/hassio_ingress/abc123/settings")).toBe("/api/hassio_ingress/abc123/");
     expect(appBasePath("/")).toBe("/");
+    expect(appBasePath("/tidbytr/index.html")).toBe("/tidbytr/");
   });
 
   it("builds API URLs relative to the Ingress mount", () => {

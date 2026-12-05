@@ -6,7 +6,10 @@ export default defineConfig({
     globals: true,
     include: ["tests/**/*.test.ts"],
     coverage: {
-      reporter: ["text", "html"],
+      include: ["src/**/*.{ts,tsx}"],
+      reporter: ["text", "html", "json-summary"],
+      reportOnFailure: true,
+      thresholds: { statements: 95, branches: 89, functions: 97, lines: 97 },
     },
   },
 });

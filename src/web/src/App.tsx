@@ -1,5 +1,5 @@
 import { Activity, ChevronRight, CloudSun, Gamepad2, Layers3, Monitor, Play, Settings, SkipForward, Sparkles, Timer } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { COLLEGE_TEAMS } from "../../core/college-teams.js";
 import { SCREENS, SCREEN_GROUPS } from "../../core/screens.js";
 import type { Panel, SanitizedConfig, TidbytrStatus } from "../../core/types.js";
@@ -251,10 +251,10 @@ function Rotation({ config, onSave }: { config: SanitizedConfig; onSave: Save })
     <label className="policy-row">Mode<select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>
       <option value="clock-cycle">Clock-led cycle</option><option value="priority">Priority scheduling</option>
     </select></label>
-    {mode === "clock-cycle" ? <>
+    {mode === "clock-cycle" ? <Fragment key="clock-cycle">
       <label className="policy-row">Clock (seconds)<input name="clock" type="number" min="20" max="3600" required defaultValue={policy.clockSeconds} /></label>
       <label className="policy-row">Other screens (seconds)<input name="screen" type="number" min="10" max="120" required defaultValue={policy.screenSeconds} /></label>
-    </> : <>
+    </Fragment> : <Fragment key="priority">
       <label className="policy-row">Minimum display (seconds)<input name="dwell" type="number" min="20" max="120" required defaultValue={policy.minimumDwellSeconds} /></label>
       <Disclosure title="Priority and repeat settings">
         {SCREENS.filter(({ kind }) => kind !== "clock").map(({ kind, label }) => <fieldset key={kind}><legend>{label}</legend>
@@ -262,7 +262,7 @@ function Rotation({ config, onSave }: { config: SanitizedConfig; onSave: Save })
           <label className="policy-row">Repeat (seconds)<input name={`repeat-${kind}`} type="number" min="20" max="3600" required defaultValue={policy.cooldownSeconds[kind]} /></label>
         </fieldset>)}
       </Disclosure>
-    </>}
+    </Fragment>}
     <button className="primary" type="submit">Save rotation</button>
   </form></section>;
 }

@@ -41,6 +41,22 @@ describe("now playing ticker", () => {
     await expect(readNowPlaying(entities, "token", fetchEntity)).resolves.toEqual([{ source: "steam", title: "Portal 2" }]);
   });
 
+  it("skips disabled sources and filters non-song playback and failed entity responses", async () => {
+    const fetchEntity = vi.fn<typeof fetch>();
+    await expect(readNowPlaying(undefined, "token", fetchEntity)).resolves.toEqual([]);
+    await expect(readNowPlaying(entities, "", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).not.toHaveBeenCalled();
+
+    fetchEntity.mockResolvedValueOnce(Response.json({ state: "playing", attributes: {
+      media_title: "A podcast episode", media_content_type: "podcast",
+    } }));
+    await expect(readNowPlaying({ ...entities, steamEntity: "" }, "token", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).toHaveBeenCalledOnce();
+    fetchEntity.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    await expect(readNowPlaying({ ...entities, spotifyEntity: "" }, "token", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes a visible clock when one source changes and leaves a different screen selected", async () => {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
     const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });

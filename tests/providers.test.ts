@@ -1,5 +1,5 @@
 import { COLLEGE_TEAMS } from "../src/core/college-teams.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NwsProvider } from "../src/providers/nws.js";
 import { EspnSportsProvider } from "../src/providers/sports.js";
 
@@ -209,3 +209,112 @@ function jsonResponse(body: unknown) {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+describe("provider edge cases", () => {
+  const now = new Date("2026-06-28T12:00:00Z");
+  const later = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+
+  it("drops malformed and expired alerts and keeps last known alerts when the feed returns malformed data", async () => {
+    const mock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/points/")) return jsonResponse({ properties: {
+        forecast: "https://weather.example/forecast", forecastZone: "https://weather.example/zones/test",
+      } });
+      if (url.endsWith("/forecast")) return jsonResponse({ properties: { periods: [] } });
+      return jsonResponse({
+        features: [
+          {},
+          { properties: { event: "Expired", expires: now.toISOString() } },
+          { properties: { event: "No expiry" } },
+          { properties: { event: "Invalid date", expires: "invalid" } },
+          { properties: { event: "Flood Watch", ends: later(600).toISOString() } },
+          { id: "heat", properties: { event: "Heat Advisory", expires: later(600).toISOString() } },
+        ],
+      });
+    });
+    const provider = new NwsProvider({ latitude: 41, longitude: -96, userAgent: "test", fetchImpl: mock });
+    const first = await provider.getSnapshot(now);
+    expect(first.snapshot.forecast).toBeNull();
+    expect(first.health.detail).toContain("no valid periods");
+    expect(first.snapshot.alerts).toEqual([
+      { id: "flood-watch", event: "Flood Watch", headline: "Flood Watch", severity: "watch", expiresAt: later(600).toISOString() },
+      { id: "heat", event: "Heat Advisory", headline: "Heat Advisory", severity: "advisory", expiresAt: later(600).toISOString() },
+    ]);
+    mock.mockImplementation(async (url) => String(url).endsWith("/forecast")
+      ? jsonResponse({ properties: { periods: [{ temperature: 72, shortForecast: "Sunny" }] } })
+      : jsonResponse({ invalid: true }));
+    const second = await provider.getSnapshot(later(30));
+    expect(second.snapshot.forecast?.temperature).toBe(72);
+    expect(second.snapshot.alerts).toBe(first.snapshot.alerts);
+    expect(second.health.detail).toContain("alerts response has no features");
+  });
+
+  it("falls back to the daily forecast if configured stations have no usable observations", async () => {
+    let stations: string[] = [];
+    const mock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/points/")) return jsonResponse({ properties: {
+        forecast: "https://weather.example/forecast", forecastZone: "https://weather.example/zones/test",
+        observationStations: "https://weather.example/stations",
+      } });
+      if (url.endsWith("/stations")) return jsonResponse({ observationStations: stations });
+      if (url.endsWith("/forecast")) return jsonResponse({ properties: {
+        periods: [
+          { temperature: 72, shortForecast: "Sunny", isDaytime: true, startTime: now.toISOString() },
+          { temperature: 51, shortForecast: "Clear", isDaytime: false, startTime: later(3600).toISOString() },
+          { temperature: 49, shortForecast: "Clear", isDaytime: false, startTime: later(7200).toISOString() },
+        ],
+      } });
+      if (url.includes("/nearby/")) return jsonResponse({
+        properties: { timestamp: later(1000).toISOString(), temperature: { value: 72, unitCode: "wmoUnit:degF" } },
+      });
+      return jsonResponse({ features: [] });
+    });
+    const provider = new NwsProvider({ latitude: 41, longitude: -96, userAgent: "test", fetchImpl: mock, forecastRefreshMs: 0 });
+    const missing = await provider.getSnapshot(now);
+    expect(missing.health.detail).toContain("no nearby stations");
+    expect(missing.snapshot.forecast).toMatchObject({ temperature: 72, days: [{ low: 51 }] });
+    stations = ["https://weather.example/nearby"];
+    const future = await provider.getSnapshot(later(60));
+    expect(future.health.detail).toContain("No recent temperature");
+    expect(future.snapshot.forecast?.current).toBeUndefined();
+    const valid = await provider.getSnapshot(later(1200));
+    expect(valid.health.status).toBe("ok");
+    expect(valid.snapshot.forecast?.current).toMatchObject({ temperature: 72, shortForecast: "", observedAt: later(1000).toISOString() });
+  });
+
+  it("does not fetch unconfigured sports and reuses the last cached batch until it expires", async () => {
+    const mock = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse({ events: [] }));
+    const disabled = new EspnSportsProvider({ favoriteTeams: [], fetchImpl: mock });
+    expect((await disabled.getSnapshot(now)).health.status).toBe("disabled");
+    expect(mock).not.toHaveBeenCalled();
+    const provider = new EspnSportsProvider({ favoriteTeams: ["KC"], fetchImpl: mock });
+    await provider.getSnapshot(now);
+    const requestCount = mock.mock.calls.length;
+    expect(requestCount).toBeGreaterThan(0);
+    expect((await provider.getSnapshot(later(1))).health.detail).toBe("cache");
+    expect(mock).toHaveBeenCalledTimes(requestCount);
+    await provider.getSnapshot(later(31));
+    expect(mock).toHaveBeenCalledTimes(requestCount * 2);
+  });
+
+  it("ignores canceled and malformed games while retaining a valid matchup with a fallback ID", async () => {
+    const gameDate = later(3600).toISOString();
+    const competitors = [{ team: { displayName: "Kansas City" }, homeAway: "away" }, {}];
+    const provider = new EspnSportsProvider({ favoriteTeams: ["Kansas City"], fetchImpl: async (url) =>
+      jsonResponse({ events: String(url).includes("football/nfl") ? [
+        { competitions: [{ date: gameDate, competitors, status: { type: { shortDetail: "TBD" } } }] },
+        { date: "invalid", competitions: [{ competitors }] },
+        { date: gameDate, status: { type: { name: "STATUS_POSTPONED" } }, competitions: [{ competitors }] },
+        { date: gameDate, competitions: [{ competitors: [competitors[0]] }] },
+        { date: gameDate, competitions: [{ competitors: [{ team: { abbreviation: "SEA" } }, {}] }] },
+      ] : [] }),
+    });
+    const result = await provider.getSnapshot(now);
+    expect(result.snapshot.games).toHaveLength(1);
+    expect(result.snapshot.games[0]).toMatchObject({
+      id: `Kansas City-${gameDate}`, team: "Kansas City", opponent: "OPP",
+      home: false, timeTbd: true, status: "scheduled",
+    });
+  });
+});

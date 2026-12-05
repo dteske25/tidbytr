@@ -51,6 +51,22 @@ describe("weather display semantics", () => {
     }
     expect(weatherIconFrames("unknown")).toHaveLength(1);
   });
+  it.each([
+    ["Clear", false, "moon"], ["Mostly clear", false, "partly-night"],
+    ["Cloudy", true, "cloud"], ["Windy", true, "wind"], ["Unrecognized", true, "unknown"],
+  ] as const)("keeps the compact %s handoff inside the forecast column", (shortForecast, isDaytime, kind) => {
+    const { iconKind, transition } = weatherDisplay({
+      shortForecast, isDaytime, days: [{ date: "invalid" }, { date: "2026-06-28", shortForecast }],
+    });
+    expect(iconKind).toBe(kind);
+    const handoff = transition.find(({ kind }) => kind === "handoff");
+    expect(handoff?.kind).toBe("handoff");
+    if (handoff?.kind !== "handoff") throw new Error("No current-to-forecast handoff");
+    expect(handoff.x).toBeGreaterThan(0);
+    expect(handoff.x + handoff.icon[0]!.length).toBeLessThan(64);
+    expect(handoff.icon.some((row) => /[^.]/.test(row))).toBe(true);
+  });
+
   it("keeps rain falling straight down below the cloud in both sprite sizes", () => {
     const shortForecast = "Rain Showers";
     const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
