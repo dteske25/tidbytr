@@ -58,6 +58,57 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.getPanels(now)).some(({ id }) => id === "forecast")).toBe(true);
   });
 
+  it("polls a live sports feed before ordinary weather and stops polling on shutdown", async () => {
+    const nws = new FakeWeatherProvider(weather);
+    const scores = new FakeSportsProvider({ games: [{
+      id: "game", team: "KC", opponent: "DEN", status: "live", startsAt: now.toISOString(),
+    }] });
+    const refreshWeather = vi.spyOn(nws, "getSnapshot");
+    const refreshScores = vi.spyOn(scores, "getSnapshot");
+    const runtime = makeRuntime({ weatherProvider: nws, sportsProvider: scores });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    try {
+      runtime.startScheduler();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refreshWeather).toHaveBeenCalledOnce();
+      expect(refreshScores).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refreshWeather).toHaveBeenCalledOnce();
+      expect(refreshScores).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refreshWeather).toHaveBeenCalledTimes(2);
+      expect(refreshScores).toHaveBeenCalledTimes(3);
+      runtime.stopScheduler();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(refreshWeather).toHaveBeenCalledTimes(2);
+      expect(refreshScores).toHaveBeenCalledTimes(3);
+    } finally {
+      await runtime.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("recovers at the next scheduled decision when an upload fails", async () => {
+    const transport = new FakeCloudTransport();
+    const push = vi.spyOn(transport, "push").mockRejectedValueOnce(new Error("Network disconnected"));
+    const store = new TidbytrStore(":memory:");
+    const runtime = makeRuntime({ store, transport });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    try {
+      runtime.startScheduler();
+      await vi.waitFor(() => expect(store.getDecisions()[0]?.reason).toBe("Network disconnected"));
+      expect(store.getPublishedFrame()).toBeNull();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.panel.id).toBe("forecast"));
+      expect(push).toHaveBeenCalledTimes(2);
+    } finally {
+      await runtime.close();
+      vi.useRealTimers();
+    }
+  });
+
   it("makes dashboard reads passive and reports the published panel rather than another candidate", async () => {
     let calls = 0;
     const runtime = makeRuntime({ weatherProvider: { async getSnapshot() { calls++; return new FakeWeatherProvider(weather).getSnapshot(now); } } });
