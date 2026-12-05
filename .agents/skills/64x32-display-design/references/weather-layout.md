@@ -22,12 +22,12 @@ The forecast phase runs for ten seconds, including a 625 ms handoff. The outgoin
 | Forecast element | Vertical position | Budget |
 | --- | --- | --- |
 | Day labels | y=2 | 11x5 |
-| Animated icons | y=9 | 13x8, with staggered phase offsets |
+| Animated icons | y=9 | Up to 13x9 |
 | Highs and lows | y=19 and y=25 | 15x5 each |
 | Dividers | y=2 | 1x28 between columns |
 
 Column centers are spaced evenly for one, two, or three forecast days. Horizontal icon alignment uses the occupied bounds of the entire animation cycle to keep sprites from drifting when individual pixels change.
 
-Missing values use dashes.
+Sunny and partly sunny columns blink together. Other icons keep staggered phases. Missing values use dashes.
 
 Use the latest usable station observation for NOW. Use the forecast period's day/night flag when the station report omits it. Keep daily temperatures paired by the NWS period's local date. Adjacent identical frames may be coalesced, so verify total duration and pixel differences.

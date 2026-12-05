@@ -5,7 +5,7 @@ import { glyphFor } from "./pixelFont.js";
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
-  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", h: "#F6BB4C", p: "#4D9DD8",
+  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", p: "#4D9DD8",
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
@@ -30,8 +30,9 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
     const date = new Date(day.date);
     if (!Number.isFinite(date.getTime())) return [];
     const dayIcon = condition(day.shortForecast ?? "", true).icon;
+    const phaseOffset = dayIcon === "sun" || dayIcon === "partly" ? 0 : index * 5;
     const iconFrames = Array.from({ length: dayIcon === "unknown" ? 1 : WEATHER_FRAME_COUNT }, (_, phase) =>
-      forecastIcon(dayIcon, (phase + index * 5) % WEATHER_FRAME_COUNT));
+      forecastIcon(dayIcon, (phase + phaseOffset) % WEATHER_FRAME_COUNT));
     return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), iconFrames }];
   });
   const days = parsedDays.map((day, index) => {
@@ -226,7 +227,7 @@ function lightning(stamp: ReturnType<typeof iconStamper>, step: number, bolt: st
 const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
 const currentSun = [
   "......y......",
-  ".y....s....y.",
+  ".z....s....z.",
   "..s.......s..",
   ".....sss.....",
   "....sssss....",
@@ -236,12 +237,12 @@ const currentSun = [
   "....sssss....",
   ".....ooo.....",
   "..s.......s..",
-  ".y....s....y.",
+  ".z....s....z.",
   "......y......",
 ];
 const currentPartlySun = [
   ".....y.....",
-  ".y...s...y.",
+  ".z...s...z.",
   "..s.....s..",
   "....sss....",
   "...sssss...",
@@ -252,33 +253,37 @@ const currentPartlySun = [
   "....ooo....",
 ];
 const forecastSun = [
-  "...yy...",
-  ".y....y.",
-  "...ss...",
-  "y.ssss.y",
-  "y.ssss.y",
-  "...oo...",
-  ".y....y.",
-  "...yy...",
+  "....s....",
+  ".z.....z.",
+  "...sss...",
+  "..sssss..",
+  "s.sssss.s",
+  "..sssss..",
+  "...ooo...",
+  ".z.....z.",
+  "....s....",
 ];
 const forecastPartlySun = [
-  "...y....",
-  ".y...y..",
+  "...s....",
+  ".z...z..",
   "..sss...",
-  "y.sss...",
+  "s.sss...",
   "..oss...",
-  ".y...y..",
+  ".z...z..",
 ];
 
 function sunlight(rows: string[], step: number): string[] {
-  const ray = step < 4 || step >= 12 ? "s" : step < 6 || step >= 10 ? "h" : "o";
-  return rows.map((row) => row.replaceAll("y", ray));
+  // Blink the two marked groups on different beats. The unmarked rays and disc stay lit.
+  const beat = Math.floor(step / 4);
+  return rows.map((row) =>
+    row.replaceAll("y", beat === 3 ? "." : "s").replaceAll("z", beat === 1 ? "." : "s"));
 }
 const forecastMoon = ["...mmm...", "..mm.....", ".mm......", ".mm......", ".mmm.....", "..mmmm...", "...mmm..."];
 
-/** A wide, low sprite keeps space for two temperature columns. */
+/** Compact weather art leaves room for the weekday and both temperatures. */
 function forecastIcon(kind: WeatherIcon, step: number): string[] {
-  const pixels = Array.from({ length: 8 }, () => Array<string>(13).fill("."));
+  const height = kind === "sun" ? forecastSun.length : 8;
+  const pixels = Array.from({ length: height }, () => Array<string>(13).fill("."));
   const stamp = iconStamper(pixels);
   const drift = step >= 5 && step < 13 ? 1 : 0;
   const snow = (base: number, offset: number, color: string) => {
@@ -288,13 +293,14 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
     else stamp(["." + color + ".", color.repeat(3)], x, 4 + fall);
   };
 
+  const rayStep = step % (WEATHER_FRAME_COUNT / 2);
   if (kind === "sun") {
-    stamp(sunlight(forecastSun, step), 3, 0);
+    stamp(sunlight(forecastSun, rayStep), 2, 0);
   } else if (kind === "moon") {
     stamp(forecastMoon, 2, 1);
     stamp([step < 8 ? "c" : "m"], 10, 2);
   } else if (kind === "partly") {
-    stamp(sunlight(forecastPartlySun, step), 0, 0);
+    stamp(sunlight(forecastPartlySun, rayStep), 0, 0);
     stamp(["...ccc...", "..cwwwcc.", ".cwwwwwwc", "cwwwwwwwc", ".ddddddd."], 3, 3);
   } else if (kind === "partly-night") {
     stamp(["..mm.", ".mm..", ".mm..", "..mmm"], 1, 0);
