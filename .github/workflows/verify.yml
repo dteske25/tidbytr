@@ -20,6 +20,13 @@ jobs:
           grep '  pixlet_0.34.0_linux_amd64.tar.gz$' checksums.txt | sha256sum -c -
           sudo tar -xzf pixlet_0.34.0_linux_amd64.tar.gz -C /usr/local/bin pixlet
       - run: pnpm verify:release
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidbytr-coverage
+          path: coverage/
+          if-no-files-found: ignore
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build supported add-on architectures

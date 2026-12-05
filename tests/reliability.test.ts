@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPanels, type WeatherSnapshot } from "../src/core/panels.js";
 import { DEFAULT_SCREEN_POLICY } from "../src/core/policy.js";
 import { LocalDisplayPublisher } from "../src/core/publisher.js";
@@ -46,6 +46,67 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.getPublishedPreview())!.length).toBeGreaterThan(20);
     await refresh;
     expect((await runtime.getStatus(now)).sourceHealth.find((health) => health.id === "nws")?.detail).toContain("timed out");
+  });
+
+  it("continues using source health in memory when the local health write fails", async () => {
+    const store = new TidbytrStore(":memory:");
+    vi.spyOn(store, "setSourceHealth").mockImplementation(() => { throw new Error("Disk full"); });
+    const runtime = makeRuntime({ store });
+    await runtime.refreshSources(now);
+    expect(store.getSourceHealth()).toEqual([]);
+    expect((await runtime.getStatus(now)).sourceHealth.find(({ id }) => id === "nws")?.status).toBe("ok");
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "forecast")).toBe(true);
+  });
+
+  it("polls a live sports feed before ordinary weather and stops polling on shutdown", async () => {
+    const nws = new FakeWeatherProvider(weather);
+    const scores = new FakeSportsProvider({ games: [{
+      id: "game", team: "KC", opponent: "DEN", status: "live", startsAt: now.toISOString(),
+    }] });
+    const refreshWeather = vi.spyOn(nws, "getSnapshot");
+    const refreshScores = vi.spyOn(scores, "getSnapshot");
+    const runtime = makeRuntime({ weatherProvider: nws, sportsProvider: scores });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    try {
+      runtime.startScheduler();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refreshWeather).toHaveBeenCalledOnce();
+      expect(refreshScores).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refreshWeather).toHaveBeenCalledOnce();
+      expect(refreshScores).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refreshWeather).toHaveBeenCalledTimes(2);
+      expect(refreshScores).toHaveBeenCalledTimes(3);
+      runtime.stopScheduler();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(refreshWeather).toHaveBeenCalledTimes(2);
+      expect(refreshScores).toHaveBeenCalledTimes(3);
+    } finally {
+      await runtime.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("recovers at the next scheduled decision when an upload fails", async () => {
+    const transport = new FakeCloudTransport();
+    const push = vi.spyOn(transport, "push").mockRejectedValueOnce(new Error("Network disconnected"));
+    const store = new TidbytrStore(":memory:");
+    const runtime = makeRuntime({ store, transport });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    try {
+      runtime.startScheduler();
+      await vi.waitFor(() => expect(store.getDecisions()[0]?.reason).toBe("Network disconnected"));
+      expect(store.getPublishedFrame()).toBeNull();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.panel.id).toBe("forecast"));
+      expect(push).toHaveBeenCalledTimes(2);
+    } finally {
+      await runtime.close();
+      vi.useRealTimers();
+    }
   });
 
   it("makes dashboard reads passive and reports the published panel rather than another candidate", async () => {
@@ -193,6 +254,99 @@ describe("reliable display lifecycle", () => {
     await runtime.publish(undefined, after(21));
     expect(transport.calls.map((call) => call.options.background)).toEqual([true, false, false]);
     expect(transport.calls[2]?.frame.panelId).toBe("nws-tornado");
+  });
+
+  it("discards cached games and source health when favorite teams change", async () => {
+    const store = new TidbytrStore(":memory:");
+    const runtime = makeRuntime({ store, sportsProvider: new FakeSportsProvider({ games: [{
+      id: "game", team: "KC", opponent: "DEN", status: "live", startsAt: now.toISOString(),
+    }] }) });
+    await runtime.refreshSources(now);
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "sports-game")).toBe(true);
+    await runtime.updateConfig({ favoriteTeams: ["DEN"] });
+    expect(store.getSnapshot("sports")).toEqual({ games: [] });
+    expect((await runtime.getStatus(now)).sourceHealth.find(({ id }) => id === "sports")?.detail).toBe("Awaiting first refresh");
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "sports-game")).toBe(false);
+  });
+
+  it("keeps the accepted frame when a remote clear fails and retries on the next decision", async () => {
+    const transport = new FakeCloudTransport();
+    const runtime = makeRuntime({ transport });
+    await runtime.publish("clock", now);
+    const accepted = await runtime.getPublishedPreview();
+    vi.spyOn(transport, "remove").mockRejectedValueOnce(new Error("Cannot clear"));
+    await runtime.setScreenEnabled("clock", false, after(1));
+    expect(await runtime.getPublishedPreview()).toEqual(accepted);
+    const status = await runtime.getStatus(after(1));
+    expect(status.decisions.some(({ reason }) => reason.includes("Could not clear the display: Cannot clear"))).toBe(true);
+    await runtime.publish(undefined, after(2));
+    expect(transport.removals).toEqual(["tidbytrmain"]);
+    expect(await runtime.getPublishedPreview()).toBeNull();
+  });
+
+  it("rejects publication after shutdown without calling the display transport", async () => {
+    const transport = new FakeCloudTransport();
+    const runtime = makeRuntime({ transport });
+    await runtime.close();
+    await expect(runtime.publish("clock", now)).rejects.toThrow("Runtime is closed");
+    expect(transport.calls).toEqual([]);
+  });
+
+  it("advances the cycle after a renderer failure with the clock disabled", async () => {
+    const transport = new FakeCloudTransport();
+    const store = new TidbytrStore(":memory:");
+    const renderer = new FakeRenderer();
+    const runtime = makeRuntime({ transport, store, renderer, config: testConfig({
+      screenPolicy: DEFAULT_SCREEN_POLICY, starfieldEnabled: true,
+    }) });
+    await runtime.refreshSources(now);
+    await runtime.push("clock", now);
+    vi.spyOn(renderer, "render").mockRejectedValueOnce(new Error("Forecast art failed"));
+    await runtime.setScreenEnabled("clock", false, after(1));
+    expect(store.getSchedulerState(null).cycleNextIndex).toBe(1);
+    expect(transport.calls).toHaveLength(1);
+    expect((await runtime.publish(undefined, after(2))).panel?.id).toBe("starfield");
+  });
+
+  it("preserves a live game's score through feed changes that swap the team and the opponent", async () => {
+    const store = new TidbytrStore(":memory:");
+    const sports = { games: [{ id: "game", team: "KC", opponent: "DEN", status: "live" as const,
+      startsAt: now.toISOString(), teamScore: 3, opponentScore: 7 }] };
+    const runtime = makeRuntime({ sportsProvider: new FakeSportsProvider(sports), store });
+    await runtime.refreshSources(now);
+    await runtime.publish(undefined, now);
+    const first = sports.games[0]!;
+    sports.games = [{ ...first, team: "DEN", opponent: "KC", teamScore: 7, opponentScore: 3 }];
+    await runtime.refreshSources(after(5));
+    expect((await runtime.getPanels(after(5))).find(({ id }) => id === "sports-game")?.scoreChangedAt).toBeUndefined();
+    sports.games = [{ ...sports.games[0]!, opponentScore: 6 }];
+    await runtime.refreshSources(after(10));
+    const push = await runtime.publish(undefined, after(10));
+    expect(push.decision.reason).toBe("Score change interrupt");
+    expect(push.panel?.scoreChangedAt).toBe(after(10).toISOString());
+  });
+
+  it("does not replace an accepted preview when a queued upload has been superseded", async () => {
+    const transport = new FakeCloudTransport();
+    const original = transport.push.bind(transport);
+    const runtime = makeRuntime({ transport });
+    await runtime.publish("clock", now);
+    let release!: () => void;
+    let started!: () => void;
+    const startedUpload = new Promise<void>((resolve) => { started = resolve; });
+    const waitingUpload = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(transport, "push").mockImplementationOnce(async (frame, options) => {
+      started();
+      await waitingUpload;
+      return original(frame, options);
+    });
+    const older = runtime.publish("clock", after(1));
+    await startedUpload;
+    const newest = runtime.publish("clock", after(2));
+    release();
+    expect((await older).decision.reason).toBe("Superseded commit");
+    expect((await newest).decision.result).toBe("published");
+    expect((await runtime.getStatus(after(2))).display.currentFrame?.renderedAt).toBe(after(2).toISOString());
   });
 
   it("preserves selection history, preview, and previous manual hold on cloud failure", async () => {

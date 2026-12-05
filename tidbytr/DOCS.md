@@ -79,4 +79,6 @@ Run `pnpm package:addon` after changes to application source, scripts, lockfiles
 
 `pnpm verify:release` requires Pixlet v0.34.0, runs typecheck, tests, production builds, and archive freshness verification. CI also builds amd64 and arm64 images. Update both package/add-on versions to make HA offer an update. HA users refresh the Add-on Store, update/rebuild, configure credentials, and restart.
 
+Run `pnpm test:coverage` with the pinned Pixlet installed to see coverage for all TypeScript and React application source under `src`. The release workflow enforces minimum coverage and attaches the HTML and JSON reports. Packaging and image builds are run separately by the release workflow.
+
 Physical stock Gen 2 validation remains necessary for rotation coexistence, Show now, alerts, animated playback, Internet recovery, and actual latency. The server does not flash device firmware.

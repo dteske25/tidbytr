@@ -41,6 +41,22 @@ describe("now playing ticker", () => {
     await expect(readNowPlaying(entities, "token", fetchEntity)).resolves.toEqual([{ source: "steam", title: "Portal 2" }]);
   });
 
+  it("skips disabled sources and filters non-song playback and failed entity responses", async () => {
+    const fetchEntity = vi.fn<typeof fetch>();
+    await expect(readNowPlaying(undefined, "token", fetchEntity)).resolves.toEqual([]);
+    await expect(readNowPlaying(entities, "", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).not.toHaveBeenCalled();
+
+    fetchEntity.mockResolvedValueOnce(Response.json({ state: "playing", attributes: {
+      media_title: "A podcast episode", media_content_type: "podcast",
+    } }));
+    await expect(readNowPlaying({ ...entities, steamEntity: "" }, "token", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).toHaveBeenCalledOnce();
+    fetchEntity.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    await expect(readNowPlaying({ ...entities, spotifyEntity: "" }, "token", fetchEntity)).resolves.toEqual([]);
+    expect(fetchEntity).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes a visible clock when one source changes and leaves a different screen selected", async () => {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
     const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });
@@ -96,6 +112,56 @@ describe("now playing ticker", () => {
         { source: "spotify", title: song, artist: "" },
         { source: "steam", title: "Portal 2" },
       ]);
+    } finally {
+      await runtime.close();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("retries a failed ticker push and yields when the clock slot has expired", async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
+    const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });
+    const store = new TidbytrStore(":memory:");
+    const transport = new FakeCloudTransport();
+    const runtime = new TidbytrRuntime({
+      config, store, transport, renderer: new SharpRenderer(),
+      weatherProvider: new FakeWeatherProvider({ forecast: { temperature: 72, shortForecast: "Sunny" }, alerts: [] }),
+      sportsProvider: new FakeSportsProvider({ games: [] }),
+    });
+    const now = new Date("2026-06-28T12:07:00Z");
+    let song = "Digital Love";
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    vi.stubEnv("SUPERVISOR_TOKEN", "token");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url) => String(url).endsWith(entities.spotifyEntity)
+      ? Response.json({ state: "playing", attributes: { media_title: song } })
+      : Response.json({ state: "unknown" })));
+    try {
+      runtime.startScheduler();
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.panel.kind).toBe("clock"));
+      const initial = store.getPublishedFrame();
+      vi.spyOn(transport, "push").mockRejectedValueOnce(new Error("Cloud offline"));
+      song = "Aerodynamic";
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(store.getDecisions().some(({ reason }) => reason === "Cloud offline")).toBe(true));
+      expect(store.getPublishedFrame()).toEqual(initial);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(store.getDecisions()[0]?.reason).toBe("Now-playing ticker updated"));
+      expect(store.getPublishedFrame()?.renderedAt).not.toBe(initial?.renderedAt);
+
+      const schedulerState = store.getSchedulerState(null);
+      store.setSchedulerState({ ...schedulerState, showing: {
+        ...schedulerState.showing!, startedAt: new Date(Date.now() - 30_000).toISOString(),
+      } });
+      const pushes = transport.calls.length;
+      song = "One More Time";
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(transport.calls).toHaveLength(pushes);
+      expect(store.getPublishedFrame()?.panel.kind).toBe("clock");
+      expect((await runtime.getStatus()).scheduler.nextPanel?.kind).toBe("forecast");
     } finally {
       await runtime.close();
       vi.unstubAllGlobals();

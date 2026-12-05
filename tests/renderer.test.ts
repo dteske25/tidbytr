@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clockPanel } from "../src/core/panels.js";
 import type { Panel, RuntimeConfig } from "../src/core/types.js";
-import { PixletRenderer, type PixletProcessRunner } from "../src/renderer/pixlet.js";
+import { createDefaultRenderer, PixletRenderer, SpawnPixletRunner, type PixletProcessRunner } from "../src/renderer/pixlet.js";
 import { renderPanel, SharpRenderer } from "../src/renderer/renderer.js";
 import { sportsDisplay } from "../src/renderer/sports-display.js";
 import { SportsLogoCache } from "../src/renderer/sports-logos.js";
@@ -41,6 +41,17 @@ describe("renderer", () => {
     expect(hash(utc.webp)).not.toBe(hash(chicago.webp));
   });
 
+  it("uses bounded fallback art for an unknown screen type and keeps oversized alert words within the frame", async () => {
+    const fallback = await renderPanel({ ...panel("clock", {}), kind: "future-kind" as Panel["kind"], title: "New screen" });
+    const fallbackImage = await firstFramePixels(fallback.webp);
+    expect(litPixels(fallbackImage, { x: 0, y: 0, width: 64, height: 1 })).toBe(64);
+    expect(litPixels(fallbackImage, { x: 4, y: 13, width: 55, height: 5 })).toBeGreaterThan(0);
+    const watch = await renderPanel(panel("nws-alert", { severity: "watch", event: "W".repeat(75), headline: "" }));
+    const image = await firstFramePixels(watch.webp);
+    expect(litPixels(image, { x: 3, y: 11, width: 58, height: 5 })).toBeGreaterThan(0);
+    expect(litPixels(image, { x: 62, y: 11, width: 1, height: 5 })).toBe(0);
+  });
+
   it("renders long weather text without failing", async () => {
     const now = new Date("2026-06-28T12:00:00.000Z");
     const forecast = await renderPanel(
@@ -66,6 +77,22 @@ describe("renderer", () => {
 
     expect((await sharp(forecast.webp).metadata()).width).toBe(64);
     expect((await sharp(warning.webp).metadata()).height).toBe(32);
+  });
+});
+
+describe("Pixlet subprocess", () => {
+  const runner = new SpawnPixletRunner();
+  it.each([
+    ['console.error("stderr"); process.exit(2)', "stderr"],
+    ['console.log("stdout"); process.exit(2)', "stdout"],
+    ["process.exit(3)", "exit code 3"],
+  ])("surfaces subprocess failures", async (source, expected) => {
+    await expect(runner.run(process.execPath, ["-e", source], { timeoutMs: 3000 })).rejects.toThrow(expected);
+  });
+
+  it("bounds an unresponsive subprocess and accepts a successful exit", async () => {
+    await expect(runner.run(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeoutMs: 75 })).rejects.toThrow("timed out after 75ms");
+    await expect(runner.run(process.execPath, ["-e", ""], { timeoutMs: 3000 })).resolves.toBeUndefined();
   });
 });
 
@@ -99,6 +126,23 @@ describe("pixlet renderer", () => {
         period: "AM",
         date: "JUN 28",
       },
+    });
+  });
+
+  it("respects the selected renderer and handles alert payloads missing optional details", async () => {
+    try {
+      vi.stubEnv("TIDBYTR_RENDERER", "sharp");
+      expect(createDefaultRenderer()).toBeInstanceOf(SharpRenderer);
+      vi.stubEnv("TIDBYTR_RENDERER", undefined);
+      expect(createDefaultRenderer()).toBeInstanceOf(PixletRenderer);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const runner = new WritingPixletRunner();
+    const renderer = new PixletRenderer({ runner });
+    await renderer.render(panel("nws-alert", {}), new Date("2026-06-28T12:00:00Z"), testConfig());
+    expect(pixletPayload(runner.calls[0]?.args ?? [])).toMatchObject({
+      display: { severity: "ALERT", event: "NWS Alert", headline: "", message: "NWS Alert" },
     });
   });
 
@@ -211,35 +255,12 @@ describe("pixlet renderer", () => {
   });
 });
 
-describe.runIf(hasPixlet())("pixlet integration", () => {
-  it("renders clock, forecast, and NWS alert panels as 64x32 WebP", async () => {
-    const renderer = new PixletRenderer();
-    const now = new Date("2026-06-28T12:00:00.000Z");
-    const frames = await Promise.all(renderFixturePanels(now).map((fixture) => renderer.render(fixture, now, testConfig())));
-
-    for (const frame of frames) {
-      const metadata = await sharp(frame.webp).metadata();
-      expect(frame.webp.length).toBeGreaterThan(20);
-      expect(metadata.format).toBe("webp");
-      expect(metadata.width).toBe(64);
-      expect(metadata.height).toBe(32);
-    }
-  });
-
-  it("keeps the clock content in stable display regions", async () => {
-    const renderer = new PixletRenderer();
-    const frame = await renderer.render(clockPanel("2026-06-28T12:00:00.000Z", "America/Chicago"), new Date("2026-06-28T12:00:00.000Z"), testConfig());
-    const image = await firstFramePixels(frame.webp);
-
-    expect(litPixels(image, { x: 0, y: 0, width: 64, height: 3 })).toBe(0);
-    expect(litPixels(image, { x: 5, y: 4, width: 54, height: 15 })).toBeGreaterThan(80);
-    expect(litPixels(image, { x: 2, y: 21, width: 60, height: 1 })).toBe(60);
-    expect(litPixels(image, { x: 12, y: 24, width: 40, height: 7 })).toBeGreaterThan(20);
-    expect(litPixels(image, { x: 0, y: 31, width: 64, height: 1 })).toBe(0);
-  });
-
-  it("keeps weather readable for long text, zero, negative, three-digit, and missing values", async () => {
-    for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
+for (const [backend, renderer, enabled] of [
+  ["Sharp", new SharpRenderer(), true],
+  ["Pixlet", new PixletRenderer(), hasPixlet()],
+] as const) {
+  describe.runIf(enabled)(`${backend} weather rendering`, () => {
+    it("keeps weather readable for long text, zero, negative, three-digit, and missing values", async () => {
       for (const payload of [
         { temperature: 102, high: 104, low: 78, shortForecast: "Thunderstorms Likely And Breezy", windSpeed: "18 to 35 mph" },
         { temperature: 0, high: 0, low: -12, shortForecast: "Snow" },
@@ -259,11 +280,9 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
         expect(litPixels(image, { x: 19, y: 1, width: 7, height: 16 })).toBe(0);
         expect(litPixels(image, { x: 63, y: 0, width: 1, height: 32 })).toBe(0);
       }
-    }
-  });
+    });
 
-  it("animates all known weather icons for two seconds with stationary text and no motion outside the icon", async () => {
-    for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
+    it("animates all known weather icons for two seconds with stationary text and no motion outside the icon", async () => {
       for (const [shortForecast, isDaytime] of [
         ["Sunny", true], ["Clear", false], ["Partly Cloudy", true], ["Mostly Clear", false],
         ["Cloudy", true], ["Rain", true], ["Snow", true], ["Thunderstorms", true],
@@ -292,11 +311,10 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
         expect(motion.size).toBeGreaterThan(1);
         expect(stationary.size).toBe(1);
       }
-    }
-  });
+    });
 
-  it("shows current conditions for five seconds and reveals the animated forecast during the next ten", async () => {
-    const payload = {
+    it("shows current conditions for five seconds and reveals the animated forecast during the next ten", async () => {
+      const payload = {
       temperature: 25, shortForecast: "Snow",
       current: { temperature: 0, shortForecast: "Light Snow", observedAt: "2026-06-28T11:45:00Z" },
       days: [
@@ -304,8 +322,7 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
         { date: "2026-06-29", shortForecast: "Partly Cloudy", high: 30 },
         { date: "2026-06-30", shortForecast: "Sunny", high: 101, low: 14 },
       ],
-    };
-    for (const renderer of [new PixletRenderer(), new SharpRenderer()]) {
+      };
       const frame = await renderer.render(panel("forecast", payload), new Date("2026-06-28T12:00:00Z"), testConfig());
       await validateDisplayFrame(frame);
       const metadata = await sharp(frame.webp, { animated: true }).metadata();
@@ -378,7 +395,35 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
         const pixels = [...iconBounds[index]!];
         expect(Math.abs((Math.min(...pixels) + Math.max(...pixels)) / 2 - columns[index]!.center)).toBeLessThanOrEqual(0.5);
       }
+    });
+  });
+}
+
+describe.runIf(hasPixlet())("pixlet integration", () => {
+  it("renders clock, forecast, and NWS alert panels as 64x32 WebP", async () => {
+    const renderer = new PixletRenderer();
+    const now = new Date("2026-06-28T12:00:00.000Z");
+    const frames = await Promise.all(renderFixturePanels(now).map((fixture) => renderer.render(fixture, now, testConfig())));
+
+    for (const frame of frames) {
+      const metadata = await sharp(frame.webp).metadata();
+      expect(frame.webp.length).toBeGreaterThan(20);
+      expect(metadata.format).toBe("webp");
+      expect(metadata.width).toBe(64);
+      expect(metadata.height).toBe(32);
     }
+  });
+
+  it("keeps the clock content in stable display regions", async () => {
+    const renderer = new PixletRenderer();
+    const frame = await renderer.render(clockPanel("2026-06-28T12:00:00.000Z", "America/Chicago"), new Date("2026-06-28T12:00:00.000Z"), testConfig());
+    const image = await firstFramePixels(frame.webp);
+
+    expect(litPixels(image, { x: 0, y: 0, width: 64, height: 3 })).toBe(0);
+    expect(litPixels(image, { x: 5, y: 4, width: 54, height: 15 })).toBeGreaterThan(80);
+    expect(litPixels(image, { x: 2, y: 21, width: 60, height: 1 })).toBe(60);
+    expect(litPixels(image, { x: 12, y: 24, width: 40, height: 7 })).toBeGreaterThan(20);
+    expect(litPixels(image, { x: 0, y: 31, width: 64, height: 1 })).toBe(0);
   });
 
   it("uses different actual artwork for sunny, rain, snow, and clear nights", async () => {
