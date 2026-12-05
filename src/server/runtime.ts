@@ -14,6 +14,7 @@ import type { DisplayRenderer } from "../renderer/types.js";
 import { TidbytrStore } from "../storage/store.js";
 import { NwsProvider } from "../providers/nws.js";
 import { EspnSportsProvider } from "../providers/sports.js";
+import { readNowPlaying } from "../providers/now-playing.js";
 import { withDeadline } from "../providers/http.js";
 
 export interface SnapshotProvider<TSnapshot> {
@@ -246,7 +247,13 @@ export class TidbytrRuntime {
   }
   async preview(panelId: string, now = new Date()): Promise<Buffer | null> {
     const panel = await this.getPanel(panelId, now);
-    return panel ? (await this.renderer.render(panel, now, this.config)).webp : null;
+    return panel ? (await this.renderDisplay(panel, now, this.renderer)).webp : null;
+  }
+
+  private async renderDisplay(panel: Panel, now: Date, renderer: DisplayRenderer) {
+    const config = this.config;
+    const activity = panel.kind === "clock" ? await readNowPlaying(config.nowPlaying) : [];
+    return activity.length ? renderer.render(panel, now, config, activity) : renderer.render(panel, now, config);
   }
 
   publish(panelId?: string, now = new Date(), holdSeconds = 60): Promise<{ decision: SchedulerDecision; panel: Panel | null }> {
@@ -280,7 +287,7 @@ export class TidbytrRuntime {
     let degradedReason: string | undefined;
     let frame;
     try {
-      frame = await withDeadline(() => this.renderer.render(panel!, now, this.config), 11_000);
+      frame = await withDeadline(() => this.renderDisplay(panel!, now, this.renderer), 11_000);
       await validateDisplayFrame(frame);
     } catch (error) {
       if (this.closed || generation !== this.generation) return { decision: { ...decision, result: "not-shown", reason: "Superseded render" }, panel: null };
@@ -295,7 +302,7 @@ export class TidbytrRuntime {
         throw error;
       }
       panel = clockPanel(now.toISOString(), this.config.timezone);
-      frame = await this.fallback.render(panel, now, this.config);
+      frame = await this.renderDisplay(panel, now, this.fallback);
     }
     const selected = panel;
     const rendered = frame;

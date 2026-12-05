@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- Add an optional Spotify and Steam now-playing ticker to the clock through Home Assistant.
+
 ## 0.12.3
 
 - Blink alternating sun rays on the current and three-day forecast screens.
