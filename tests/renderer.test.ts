@@ -351,12 +351,12 @@ describe.runIf(hasPixlet())("pixlet integration", () => {
               expect(lit.length).toBeGreaterThan(2);
               expect(Math.abs((lit[0]! + lit.at(-1)!) / 2 - center)).toBeLessThanOrEqual(0.5);
             }
-            expect(litPixels(image, { x, y: 9, width, height: 8 })).toBeGreaterThan(5);
+            expect(litPixels(image, { x, y: 9, width, height: 9 })).toBeGreaterThan(5);
             for (let xx = x; xx < x + width; xx++) {
-              if (litPixels(image, { x: xx, y: 9, width: 1, height: 8 }) > 0) iconBounds[index]!.add(xx);
+              if (litPixels(image, { x: xx, y: 9, width: 1, height: 9 }) > 0) iconBounds[index]!.add(xx);
             }
             const iconRows = [];
-            for (let y = 9; y < 17; y++) {
+            for (let y = 9; y < 18; y++) {
               const start = (y * 64 + x) * 4;
               const end = start + width * 4;
               iconRows.push(Buffer.from(data.subarray(start, end)));

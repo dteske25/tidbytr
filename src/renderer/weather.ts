@@ -252,35 +252,37 @@ const currentPartlySun = [
   "....ooo....",
 ];
 const forecastSun = [
-  "...yy...",
-  ".z....z.",
-  "...ss...",
-  "y.ssss.y",
-  "y.ssss.y",
-  "...oo...",
-  ".z....z.",
-  "...yy...",
+  "....s....",
+  ".y.....z.",
+  "...sss...",
+  "..sssss..",
+  "s.sssss.s",
+  "..sssss..",
+  "...ooo...",
+  ".z.....y.",
+  "....s....",
 ];
 const forecastPartlySun = [
-  "...y....",
-  ".z...z..",
+  "...s....",
+  ".z...y..",
   "..sss...",
-  "y.sss...",
+  "s.sss...",
   "..oss...",
-  ".z...z..",
+  ".y...z..",
 ];
 
 function sunlight(rows: string[], step: number): string[] {
-  // Blink the cardinal and diagonal tips on different beats. The disc stays lit.
+  // Blink the two marked groups on different beats. The unmarked rays and disc stay lit.
   const beat = Math.floor(step / 4);
   return rows.map((row) =>
     row.replaceAll("y", beat === 3 ? "." : "s").replaceAll("z", beat === 1 ? "." : "s"));
 }
 const forecastMoon = ["...mmm...", "..mm.....", ".mm......", ".mm......", ".mmm.....", "..mmmm...", "...mmm..."];
 
-/** A wide, low sprite keeps space for two temperature columns. */
+/** Compact weather art leaves room for the weekday and both temperatures. */
 function forecastIcon(kind: WeatherIcon, step: number): string[] {
-  const pixels = Array.from({ length: 8 }, () => Array<string>(13).fill("."));
+  const height = kind === "sun" ? forecastSun.length : 8;
+  const pixels = Array.from({ length: height }, () => Array<string>(13).fill("."));
   const stamp = iconStamper(pixels);
   const drift = step >= 5 && step < 13 ? 1 : 0;
   const snow = (base: number, offset: number, color: string) => {
@@ -291,7 +293,7 @@ function forecastIcon(kind: WeatherIcon, step: number): string[] {
   };
 
   if (kind === "sun") {
-    stamp(sunlight(forecastSun, step), 3, 0);
+    stamp(sunlight(forecastSun, step), 2, 0);
   } else if (kind === "moon") {
     stamp(forecastMoon, 2, 1);
     stamp([step < 8 ? "c" : "m"], 10, 2);

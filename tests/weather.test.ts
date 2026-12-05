@@ -108,6 +108,14 @@ describe("weather display semantics", () => {
       expect([...firstTips].every((index) => !secondTips.has(index))).toBe(true);
     }
   });
+  it("keeps the compact sun's four straight rays visible throughout the forecast", () => {
+    const { days } = weatherDisplay({ days: [{ date: "2026-06-28", shortForecast: "Sunny" }] });
+    const frames = days[0]!.iconFrames;
+    expect(frames).toHaveLength(16);
+    for (const frame of frames) {
+      expect([frame[0]![6], frame[4]![2], frame[4]![10], frame[8]![6]]).toEqual(["s", "s", "s", "s"]);
+    }
+  });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {
     expect(weatherDisplay({ shortForecast: "Slight Chance Thunderstorms" }).summary).toBe("STORM CHANCE");
     expect(weatherDisplay({ shortForecast: "Slight Chance Snow Showers" }).summary).toBe("SNOW CHANCE");
