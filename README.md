@@ -43,7 +43,7 @@ API acceptance confirms a server response, not physical display. Outbound HTTPS 
 ## Upgrade from 0.5 / HDK
 
 1. Back up the existing add-on and note its settings. If you flashed HDK, restore production firmware using [HDK's Back to Normal instructions](https://github.com/tidbyt/hdk#back-to-normal) for Gen 2. If already on stock firmware, no firmware change is needed. This server does not flash the device.
-2. Refresh/check for updates in the HA Add-on Store and update Tidbytr to **0.12.3**. HA builds from the versioned `tidbytr/source.tar.gz` bundle.
+2. Refresh/check for updates in the HA Add-on Store and update Tidbytr to **0.13.0**. HA builds from the versioned `tidbytr/source.tar.gz` bundle.
 3. Enter `tidbyt_api_token` and `tidbyt_device_id`, keeping your location, timezone, teams, and quiet hours.
 4. Remove the obsolete `display_base_url` option and any retained port 8788 mapping. Save and restart. The old `/current.webp` firmware feed is no longer served.
 5. Open the dashboard, check API acceptance, then try Show now and observe the actual device and animated weather app.
@@ -80,6 +80,12 @@ Open **Rotation** in the dashboard to choose a mode and adjust durations. The de
 | Star flight | 15 seconds |
 
 When a favorite-team game is available, the cycle adds a 30-second clock slot followed by 15 seconds of sports. Multiple games take turns. Disabled or unavailable screens are skipped. Ordinary weather advisories appear in Priority mode.
+
+### Now playing
+
+In **Screens → Everyday → Now playing ticker**, enter your Home Assistant Spotify player entity, Steam **Now playing** sensor entity, or both. Set up the [Spotify](https://www.home-assistant.io/integrations/spotify/) and [Steam](https://www.home-assistant.io/integrations/steam_online/) integrations for the sources you want to use. Clear both fields to disable the ticker.
+
+When either source is active, the clock uses its bottom seven rows for the activity. Long labels scroll, and simultaneous sources take turns. Tidbytr reads activity when it renders the clock, so changes appear on the next clock refresh or slot after Home Assistant updates.
 
 ### Favorite teams
 

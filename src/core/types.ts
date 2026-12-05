@@ -80,7 +80,19 @@ export interface ChildProfile {
   style: "boy" | "girl" | "neutral";
 }
 
+export interface NowPlayingOptions {
+  spotifyEntity: string;
+  steamEntity: string;
+}
+
+export interface NowPlaying {
+  source: "spotify" | "steam";
+  title: string;
+  artist?: string;
+}
+
 export interface HomeAssistantOptions {
+  nowPlaying?: NowPlayingOptions;
   tidbytApiToken: string;
   tidbytDeviceId: string;
   installationId: string;

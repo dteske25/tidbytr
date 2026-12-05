@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FrameBundle, Panel, RuntimeConfig } from "../core/types.js";
+import type { FrameBundle, NowPlaying, Panel, RuntimeConfig } from "../core/types.js";
 import { weatherDisplay, type ForecastDisplayInput } from "./weather.js";
 import { clockDisplay, babyAgeDisplay } from "./local-screens.js";
 import { SharpRenderer } from "./renderer.js";
@@ -43,10 +43,10 @@ export class PixletRenderer implements DisplayRenderer {
     this.runner = options.runner ?? new SpawnPixletRunner();
   }
 
-  async render(panel: Panel, now: Date, config: RuntimeConfig): Promise<FrameBundle> {
-    // Sports and starfield use the same native renderer in both modes.
-    if (!supportedPixletPanels.has(panel.kind)) {
-      return this.fallbackRenderer.render(panel, now, config);
+  async render(panel: Panel, now: Date, config: RuntimeConfig, nowPlaying?: readonly NowPlaying[]): Promise<FrameBundle> {
+    // Keep the ticker animation identical across both renderer modes.
+    if (!supportedPixletPanels.has(panel.kind) || (panel.kind === "clock" && nowPlaying?.length)) {
+      return this.fallbackRenderer.render(panel, now, config, nowPlaying);
     }
 
     const tempDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-pixlet-"));

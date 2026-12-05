@@ -1,5 +1,5 @@
 import type { DisplayTransport, DisplayPushOptions } from "../../src/core/transport.js";
-import type { FrameBundle, RuntimeConfig, SourceHealth } from "../../src/core/types.js";
+import type { FrameBundle, NowPlaying, RuntimeConfig, SourceHealth } from "../../src/core/types.js";
 import type { Panel } from "../../src/core/types.js";
 import type { SportsSnapshot, WeatherSnapshot } from "../../src/core/panels.js";
 import type { DisplayRenderer } from "../../src/renderer/types.js";
@@ -49,7 +49,7 @@ export class FakeRenderer implements DisplayRenderer {
 
   constructor(private readonly webp?: Buffer) {}
 
-  async render(panel: Panel, now = new Date(), _config?: RuntimeConfig): Promise<FrameBundle> {
+  async render(panel: Panel, now = new Date(), config?: RuntimeConfig, nowPlaying?: readonly NowPlaying[]): Promise<FrameBundle> {
     this.rendered.push(panel);
     return {
       panelId: panel.id,
@@ -57,7 +57,7 @@ export class FakeRenderer implements DisplayRenderer {
       height: 32,
       mimeType: "image/webp",
       encoding: "webp",
-      webp: this.webp ?? (await new SharpRenderer().render(panel, now, _config ?? testConfig())).webp,
+      webp: this.webp ?? (await new SharpRenderer().render(panel, now, config ?? testConfig(), nowPlaying)).webp,
       renderedAt: now.toISOString(),
     };
   }

@@ -160,6 +160,9 @@ export function App() {
                 {label === "Everyday" && <Disclosure title="Child profiles">
                   <ChildrenForm key={JSON.stringify([status.config.children, status.config.babyBirthDate, status.config.babyName])} config={status.config} onSave={save} />
                 </Disclosure>}
+                {label === "Everyday" && <Disclosure title="Now playing ticker">
+                  <NowPlayingSettings key={JSON.stringify(status.config.nowPlaying)} config={status.config} onSave={save} />
+                </Disclosure>}
                 {label === "Sports" && <Disclosure title="Favorite teams">
                   <FavoriteTeams key={JSON.stringify(status.config.favoriteTeams)} config={status.config} onSave={save} />
                 </Disclosure>}
@@ -209,6 +212,21 @@ function FavoriteTeams({ config, onSave }: { config: SanitizedConfig; onSave: Sa
     <div className="form-actions"><button type="button" onClick={(event) => {
       for (const input of event.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="team"]') ?? []) input.checked = true;
     }}>Select all college teams</button><button className="primary" type="submit">Save teams</button></div>
+  </form>;
+}
+
+function NowPlayingSettings({ config, onSave }: { config: SanitizedConfig; onSave: Save }) {
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    void onSave({ nowPlaying: { spotifyEntity: values.get("spotify"), steamEntity: values.get("steam") } });
+  }}>
+    <p>Show activity on the clock. Enter Home Assistant entity IDs to enable Spotify, Steam, or both.</p>
+    <label className="policy-row">Spotify player<input name="spotify" type="text" placeholder="media_player.spotify"
+      defaultValue={config.nowPlaying?.spotifyEntity ?? ""} /></label>
+    <label className="policy-row">Steam Now playing sensor<input name="steam" type="text" placeholder="sensor.steam_now_playing"
+      defaultValue={config.nowPlaying?.steamEntity ?? ""} /></label>
+    <button className="primary" type="submit">Save ticker</button>
   </form>;
 }
 
