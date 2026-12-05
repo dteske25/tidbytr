@@ -30,8 +30,9 @@ export function weatherDisplay(forecast: ForecastDisplayInput) {
     const date = new Date(day.date);
     if (!Number.isFinite(date.getTime())) return [];
     const dayIcon = condition(day.shortForecast ?? "", true).icon;
+    const phaseOffset = dayIcon === "sun" || dayIcon === "partly" ? 0 : index * 5;
     const iconFrames = Array.from({ length: dayIcon === "unknown" ? 1 : WEATHER_FRAME_COUNT }, (_, phase) =>
-      forecastIcon(dayIcon, (phase + index * 5) % WEATHER_FRAME_COUNT));
+      forecastIcon(dayIcon, (phase + phaseOffset) % WEATHER_FRAME_COUNT));
     return [{ name: weekday.format(date).toUpperCase(), high: temperature(day.high), low: temperature(day.low), iconFrames }];
   });
   const days = parsedDays.map((day, index) => {

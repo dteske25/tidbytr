@@ -116,15 +116,20 @@ describe("weather display semantics", () => {
       expect([frame[0]![6], frame[4]![2], frame[4]![10], frame[8]![6]]).toEqual(["s", "s", "s", "s"]);
     }
   });
-  it("blinks only the visible diagonal rays in the partly sunny forecast", () => {
-    const { days } = weatherDisplay({ days: [{ date: "2026-06-28", shortForecast: "Partly Sunny" }] });
-    const frames = days[0]!.iconFrames;
+  it("syncs the partly sunny diagonal rays with sunny icons in other forecast columns", () => {
+    const { days } = weatherDisplay({ days: [
+      { date: "2026-06-28", shortForecast: "Sunny" },
+      { date: "2026-06-29", shortForecast: "Partly Sunny" },
+      { date: "2026-06-30", shortForecast: "Sunny" },
+    ] });
+    const frames = days[1]!.iconFrames;
     const lit = frames[0]!;
     const rays = new Set(["1,1", "5,1", "1,5"]);
     const dim = lit.map((row, y) => [...row].map((pixel, x) => rays.has(`${x},${y}`) ? "." : pixel).join(""));
     for (const [x, y] of [[1, 1], [5, 1], [1, 5]] as const) expect(lit[y]![x]).toBe("s");
     for (const [phase, frame] of frames.entries()) {
-      expect(frame).toEqual(phase % 8 < 4 ? lit : dim);
+      expect(frame).toEqual(days[0]!.iconFrames[phase]![1]![3] === "s" ? lit : dim);
+      expect(days[2]!.iconFrames[phase]).toEqual(days[0]!.iconFrames[phase]);
     }
   });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {
