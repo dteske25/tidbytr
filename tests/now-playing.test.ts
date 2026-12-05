@@ -121,6 +121,56 @@ describe("now playing ticker", () => {
     }
   });
 
+  it("retries a failed ticker push and yields when the clock slot has expired", async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
+    const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });
+    const store = new TidbytrStore(":memory:");
+    const transport = new FakeCloudTransport();
+    const runtime = new TidbytrRuntime({
+      config, store, transport, renderer: new SharpRenderer(),
+      weatherProvider: new FakeWeatherProvider({ forecast: { temperature: 72, shortForecast: "Sunny" }, alerts: [] }),
+      sportsProvider: new FakeSportsProvider({ games: [] }),
+    });
+    const now = new Date("2026-06-28T12:07:00Z");
+    let song = "Digital Love";
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    vi.stubEnv("SUPERVISOR_TOKEN", "token");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url) => String(url).endsWith(entities.spotifyEntity)
+      ? Response.json({ state: "playing", attributes: { media_title: song } })
+      : Response.json({ state: "unknown" })));
+    try {
+      runtime.startScheduler();
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.panel.kind).toBe("clock"));
+      const initial = store.getPublishedFrame();
+      vi.spyOn(transport, "push").mockRejectedValueOnce(new Error("Cloud offline"));
+      song = "Aerodynamic";
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(store.getDecisions().some(({ reason }) => reason === "Cloud offline")).toBe(true));
+      expect(store.getPublishedFrame()).toEqual(initial);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(store.getDecisions()[0]?.reason).toBe("Now-playing ticker updated"));
+      expect(store.getPublishedFrame()?.renderedAt).not.toBe(initial?.renderedAt);
+
+      const schedulerState = store.getSchedulerState(null);
+      store.setSchedulerState({ ...schedulerState, showing: {
+        ...schedulerState.showing!, startedAt: new Date(Date.now() - 30_000).toISOString(),
+      } });
+      const pushes = transport.calls.length;
+      song = "One More Time";
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(transport.calls).toHaveLength(pushes);
+      expect(store.getPublishedFrame()?.panel.kind).toBe("clock");
+      expect((await runtime.getStatus()).scheduler.nextPanel?.kind).toBe("forecast");
+    } finally {
+      await runtime.close();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps the time and divider and animates both sources in the date row", async () => {
     const now = new Date("2026-06-28T12:07:00Z");
     const config = testConfig({ timezone: "UTC" });

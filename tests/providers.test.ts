@@ -298,6 +298,48 @@ describe("provider edge cases", () => {
     expect(mock).toHaveBeenCalledTimes(requestCount * 2);
   });
 
+  it("keeps a final's first completion time across repeated ESPN refreshes", async () => {
+    const game = {
+      id: "final", date: now.toISOString(), status: { type: { completed: true } },
+      competitions: [{ competitors: [
+        { score: "0", team: { abbreviation: "KC", logo: "https://cdn.example/kc.png" } },
+        { score: "-1", team: { abbreviation: "DEN", logos: [{ href: "https://cdn.example/den.png" }] } },
+      ] }],
+    };
+    const provider = new EspnSportsProvider({
+      favoriteTeams: ["KC"], cacheTtlMs: 0,
+      fetchImpl: async (url) => jsonResponse({ events: String(url).endsWith("football/nfl/scoreboard") ? [game] : [] }),
+    });
+    const first = await provider.getSnapshot(now);
+    expect(first.snapshot.games[0]).toMatchObject({
+      status: "final", completedAt: now.toISOString(), teamScore: 0, opponentScore: undefined,
+      teamArtwork: { logo: "https://cdn.example/kc.png" }, opponentArtwork: { logo: "https://cdn.example/den.png" },
+    });
+    const next = await provider.getSnapshot(later(60));
+    expect(next.snapshot.games[0]).toMatchObject({ completedAt: now.toISOString(), observedAt: later(60).toISOString() });
+  });
+
+  it("restores the last known college result when its live summary cannot be refreshed", async () => {
+    const prior = {
+      id: "live", team: "NEB", opponent: "IOWA", startsAt: later(-120).toISOString(),
+      status: "live" as const, teamScore: 1, opponentScore: 0, teamSetPoints: 21, opponentSetPoints: 20,
+      set: 2, observedAt: later(-10).toISOString(), feed: "nebraska-volleyball", league: "volleyball/womens-college-volleyball",
+    };
+    const provider = new EspnSportsProvider({
+      favoriteTeams: ["nebraska-volleyball"], initialSnapshot: { games: [prior] },
+      fetchImpl: async (url) => String(url).includes("/summary?")
+        ? jsonResponse({ header: {} })
+        : jsonResponse({ events: [{
+          id: prior.id, date: prior.startsAt, status: { type: { state: "in" } }, competitions: [{ competitors: [
+            { team: { id: "158", abbreviation: "NEB" } }, { team: { id: "2294", abbreviation: "IOWA" } },
+          ] }],
+        }] }),
+    });
+    const result = await provider.getSnapshot(now);
+    expect(result.health.detail).toContain("Game summary has no current scores");
+    expect(result.snapshot.games).toEqual([prior]);
+  });
+
   it("ignores canceled and malformed games while retaining a valid matchup with a fallback ID", async () => {
     const gameDate = later(3600).toISOString();
     const competitors = [{ team: { displayName: "Kansas City" }, homeAway: "away" }, {}];

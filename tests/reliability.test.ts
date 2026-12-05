@@ -48,6 +48,16 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.getStatus(now)).sourceHealth.find((health) => health.id === "nws")?.detail).toContain("timed out");
   });
 
+  it("continues using source health in memory when the local health write fails", async () => {
+    const store = new TidbytrStore(":memory:");
+    vi.spyOn(store, "setSourceHealth").mockImplementation(() => { throw new Error("Disk full"); });
+    const runtime = makeRuntime({ store });
+    await runtime.refreshSources(now);
+    expect(store.getSourceHealth()).toEqual([]);
+    expect((await runtime.getStatus(now)).sourceHealth.find(({ id }) => id === "nws")?.status).toBe("ok");
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "forecast")).toBe(true);
+  });
+
   it("makes dashboard reads passive and reports the published panel rather than another candidate", async () => {
     let calls = 0;
     const runtime = makeRuntime({ weatherProvider: { async getSnapshot() { calls++; return new FakeWeatherProvider(weather).getSnapshot(now); } } });
@@ -193,6 +203,19 @@ describe("reliable display lifecycle", () => {
     await runtime.publish(undefined, after(21));
     expect(transport.calls.map((call) => call.options.background)).toEqual([true, false, false]);
     expect(transport.calls[2]?.frame.panelId).toBe("nws-tornado");
+  });
+
+  it("discards cached games and source health when favorite teams change", async () => {
+    const store = new TidbytrStore(":memory:");
+    const runtime = makeRuntime({ store, sportsProvider: new FakeSportsProvider({ games: [{
+      id: "game", team: "KC", opponent: "DEN", status: "live", startsAt: now.toISOString(),
+    }] }) });
+    await runtime.refreshSources(now);
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "sports-game")).toBe(true);
+    await runtime.updateConfig({ favoriteTeams: ["DEN"] });
+    expect(store.getSnapshot("sports")).toEqual({ games: [] });
+    expect((await runtime.getStatus(now)).sourceHealth.find(({ id }) => id === "sports")?.detail).toBe("Awaiting first refresh");
+    expect((await runtime.getPanels(now)).some(({ id }) => id === "sports-game")).toBe(false);
   });
 
   it("keeps the accepted frame when a remote clear fails and retries on the next decision", async () => {

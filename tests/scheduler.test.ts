@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Panel } from "../src/core/types.js";
-import { choosePanel as selectPanel, defaultSchedulerState, snoozeUntil } from "../src/core/scheduler.js";
+import { choosePanel as selectPanel, defaultSchedulerState, isQuietHour, snoozeUntil } from "../src/core/scheduler.js";
 
 import { DEFAULT_SCREEN_POLICY } from "../src/core/policy.js";
 const choosePanel = (request: Parameters<typeof selectPanel>[0]) => selectPanel({ ...request, policy: { ...DEFAULT_SCREEN_POLICY, mode: "priority" } });
@@ -38,6 +38,20 @@ describe("priority scheduler", () => {
       state: defaultSchedulerState(),
     });
     expect(liveDecision.selectedPanelId).toBe("live");
+  });
+
+  it("shows the oldest pending score update and uses priority for simultaneous updates", () => {
+    const earlier = "2026-06-28T11:59:50.000Z";
+    const later = "2026-06-28T11:59:58.000Z";
+    const low = { ...panel("low", 40, "live-score"), scoreChangedAt: earlier };
+    const high = { ...panel("high", 85, "live-score"), scoreChangedAt: earlier };
+    const recent = { ...panel("recent", 100, "live-score"), scoreChangedAt: later };
+    const decision = choosePanel({ panels: [recent, low, high], now, state: defaultSchedulerState() });
+    expect(decision).toMatchObject({ selectedPanelId: "high", reason: "Score change interrupt" });
+  });
+
+  it("treats equal quiet-hour endpoints as an empty interval", () => {
+    expect(isQuietHour(now, "UTC", { start: "12:00", end: "12:00" })).toBe(false);
   });
 
   it("filters expired panels", () => {

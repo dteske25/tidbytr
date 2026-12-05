@@ -9,7 +9,7 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       reporter: ["text", "html", "json-summary"],
       reportOnFailure: true,
-      thresholds: { statements: 95, branches: 89, functions: 97, lines: 97 },
+      thresholds: { statements: 97, branches: 91, functions: 99, lines: 99 },
     },
   },
 });

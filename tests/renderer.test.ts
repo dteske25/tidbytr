@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clockPanel } from "../src/core/panels.js";
 import type { Panel, RuntimeConfig } from "../src/core/types.js";
-import { PixletRenderer, SpawnPixletRunner, type PixletProcessRunner } from "../src/renderer/pixlet.js";
+import { createDefaultRenderer, PixletRenderer, SpawnPixletRunner, type PixletProcessRunner } from "../src/renderer/pixlet.js";
 import { renderPanel, SharpRenderer } from "../src/renderer/renderer.js";
 import { sportsDisplay } from "../src/renderer/sports-display.js";
 import { SportsLogoCache } from "../src/renderer/sports-logos.js";
@@ -39,6 +39,17 @@ describe("renderer", () => {
     const chicago = await renderPanel(clockPanel(now.toISOString(), "America/Chicago"), now);
 
     expect(hash(utc.webp)).not.toBe(hash(chicago.webp));
+  });
+
+  it("uses bounded fallback art for an unknown screen type and keeps oversized alert words within the frame", async () => {
+    const fallback = await renderPanel({ ...panel("clock", {}), kind: "future-kind" as Panel["kind"], title: "New screen" });
+    const fallbackImage = await firstFramePixels(fallback.webp);
+    expect(litPixels(fallbackImage, { x: 0, y: 0, width: 64, height: 1 })).toBe(64);
+    expect(litPixels(fallbackImage, { x: 4, y: 13, width: 55, height: 5 })).toBeGreaterThan(0);
+    const watch = await renderPanel(panel("nws-alert", { severity: "watch", event: "W".repeat(75), headline: "" }));
+    const image = await firstFramePixels(watch.webp);
+    expect(litPixels(image, { x: 3, y: 11, width: 58, height: 5 })).toBeGreaterThan(0);
+    expect(litPixels(image, { x: 62, y: 11, width: 1, height: 5 })).toBe(0);
   });
 
   it("renders long weather text without failing", async () => {
@@ -115,6 +126,23 @@ describe("pixlet renderer", () => {
         period: "AM",
         date: "JUN 28",
       },
+    });
+  });
+
+  it("respects the selected renderer and handles alert payloads missing optional details", async () => {
+    try {
+      vi.stubEnv("TIDBYTR_RENDERER", "sharp");
+      expect(createDefaultRenderer()).toBeInstanceOf(SharpRenderer);
+      vi.stubEnv("TIDBYTR_RENDERER", undefined);
+      expect(createDefaultRenderer()).toBeInstanceOf(PixletRenderer);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const runner = new WritingPixletRunner();
+    const renderer = new PixletRenderer({ runner });
+    await renderer.render(panel("nws-alert", {}), new Date("2026-06-28T12:00:00Z"), testConfig());
+    expect(pixletPayload(runner.calls[0]?.args ?? [])).toMatchObject({
+      display: { severity: "ALERT", event: "NWS Alert", headline: "", message: "NWS Alert" },
     });
   });
 
