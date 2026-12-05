@@ -2,7 +2,7 @@
 
 ## 0.13.0
 
-- Add an optional Spotify and Steam now-playing ticker to the clock through Home Assistant.
+- Add an optional Spotify and Steam now-playing ticker to the clock through Home Assistant. Refresh the ticker when activity changes during a clock slot.
 
 ## 0.12.3
 

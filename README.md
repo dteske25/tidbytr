@@ -85,7 +85,7 @@ When a favorite-team game is available, the cycle adds a 30-second clock slot fo
 
 In **Screens → Everyday → Now playing ticker**, enter your Home Assistant Spotify player entity, Steam **Now playing** sensor entity, or both. Set up the [Spotify](https://www.home-assistant.io/integrations/spotify/) and [Steam](https://www.home-assistant.io/integrations/steam_online/) integrations for the sources you want to use. Clear both fields to disable the ticker.
 
-When either source is active, the clock uses its bottom seven rows for the activity. Long labels scroll, and simultaneous sources take turns. Tidbytr reads activity when it renders the clock, so changes appear on the next clock refresh or slot after Home Assistant updates.
+When either source is active, the clock uses its bottom seven rows for the activity. Long labels scroll, and simultaneous sources take turns. Tidbytr checks the configured Home Assistant entities about every five seconds. Changes refresh the clock if it is already selected. During other screens, the newest activity is picked up on the next clock slot. Home Assistant's own integration update time and Tidbyt delivery can add delay.
 
 ### Favorite teams
 

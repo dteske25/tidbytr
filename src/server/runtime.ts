@@ -7,7 +7,7 @@ import { LocalDisplayPublisher, validateDisplayFrame } from "../core/publisher.j
 import { TidbytCloudTransport, type DisplayTransport } from "../core/transport.js";
 import { advanceClockCycle, clockCycleSlotIndex, LIVE_GAME_DISPLAY, SCORE_CHANGE_INTERRUPT, cycleRemainingMilliseconds, choosePanel, isExpired, isScreenEnabled, markSkipped, recordShown, setSourceEnabled, snoozeUntil } from "../core/scheduler.js";
 import { SCREENS } from "../core/screens.js";
-import type { Panel, PanelKind, PublishedFrame, RuntimeConfig, SchedulerDecision, SourceHealth, SourceId, TidbytrStatus, SanitizedConfig } from "../core/types.js";
+import type { NowPlaying, Panel, PanelKind, PublishedFrame, RuntimeConfig, SchedulerDecision, SourceHealth, SourceId, TidbytrStatus, SanitizedConfig } from "../core/types.js";
 import { createDefaultRenderer } from "../renderer/pixlet.js";
 import { SharpRenderer } from "../renderer/renderer.js";
 import type { DisplayRenderer } from "../renderer/types.js";
@@ -16,6 +16,8 @@ import { NwsProvider } from "../providers/nws.js";
 import { EspnSportsProvider } from "../providers/sports.js";
 import { readNowPlaying } from "../providers/now-playing.js";
 import { withDeadline } from "../providers/http.js";
+
+const NOW_PLAYING_POLL_MS = 5_000;
 
 export interface SnapshotProvider<TSnapshot> {
   getSnapshot(now?: Date): Promise<{ snapshot: TSnapshot; health: SourceHealth }>;
@@ -46,6 +48,10 @@ export class TidbytrRuntime {
   private weather: WeatherSnapshot;
   private sports: SportsSnapshot;
   private health = new Map<SourceId, SourceHealth>();
+  private nowPlayingPoll: AbortController | null = null;
+  private nowPlayingTimer: NodeJS.Timeout | null = null;
+  private nowPlaying: NowPlaying[] | null = null;
+  private publishedClockActivity = "[]";
   private schedulerTimer: NodeJS.Timeout | null = null;
   private sourceTimers = new Map<SourceId, NodeJS.Timeout>();
   private refreshes = new Map<SourceId, Promise<void>>();
@@ -84,10 +90,12 @@ export class TidbytrRuntime {
     if (!this.stopped || this.closed) return;
     this.stopped = false;
     this.scheduleNextPush(initialDelayMs);
+    this.startNowPlayingPolling();
     void this.refreshSources();
   }
   stopScheduler(): void {
     this.stopped = true;
+    this.stopNowPlayingPolling();
     if (this.schedulerTimer) clearTimeout(this.schedulerTimer);
     this.schedulerTimer = null;
     for (const timer of this.sourceTimers.values()) clearTimeout(timer);
@@ -107,9 +115,11 @@ export class TidbytrRuntime {
     });
     const weatherChanged = next.latitude !== this.config.latitude || next.longitude !== this.config.longitude || next.nwsContact !== this.config.nwsContact || next.refreshIntervalSeconds !== this.config.refreshIntervalSeconds;
     const sportsChanged = JSON.stringify(next.favoriteTeams) !== JSON.stringify(this.config.favoriteTeams);
+    const activityOptionsChanged = JSON.stringify(next.nowPlaying) !== JSON.stringify(this.config.nowPlaying);
     const modeChanged = next.screenPolicy.mode !== this.config.screenPolicy.mode;
     this.store.setOptions(next);
     this.config = { ...this.config, ...next };
+    if (activityOptionsChanged && !this.stopped) this.startNowPlayingPolling();
     this.configGeneration++;
     this.generation++;
     if (modeChanged) this.store.setSchedulerState({ ...this.state(), showing: null, cycleNextIndex: 0, manualHold: null });
@@ -247,22 +257,63 @@ export class TidbytrRuntime {
   }
   async preview(panelId: string, now = new Date()): Promise<Buffer | null> {
     const panel = await this.getPanel(panelId, now);
-    return panel ? (await this.renderDisplay(panel, now, this.renderer)).webp : null;
+    return panel ? (await this.renderDisplay(panel, now, this.renderer)).frame.webp : null;
   }
 
-  private async renderDisplay(panel: Panel, now: Date, renderer: DisplayRenderer) {
+  private async renderDisplay(panel: Panel, now: Date, renderer: DisplayRenderer, clockActivity?: NowPlaying[]) {
     const config = this.config;
-    const activity = panel.kind === "clock" ? await readNowPlaying(config.nowPlaying) : [];
-    return activity.length ? renderer.render(panel, now, config, activity) : renderer.render(panel, now, config);
+    const activity = panel.kind === "clock"
+      ? clockActivity ?? this.nowPlaying ?? await readNowPlaying(config.nowPlaying)
+      : [];
+    const frame = await (activity.length ? renderer.render(panel, now, config, activity) : renderer.render(panel, now, config));
+    return { frame, activity };
+  }
+
+  private stopNowPlayingPolling(): void {
+    this.nowPlayingPoll?.abort();
+    this.nowPlayingPoll = null;
+    if (this.nowPlayingTimer) clearTimeout(this.nowPlayingTimer);
+    this.nowPlayingTimer = null;
+    this.nowPlaying = null;
+  }
+
+  private startNowPlayingPolling(): void {
+    this.stopNowPlayingPolling();
+    const options = this.config.nowPlaying;
+    if (!process.env.SUPERVISOR_TOKEN || !(options?.spotifyEntity || options?.steamEntity)) return;
+    const controller = new AbortController();
+    this.nowPlayingPoll = controller;
+    const poll = async () => {
+      const observed = await readNowPlaying(options);
+      if (controller.signal.aborted) return;
+      const signature = JSON.stringify(observed);
+      const activity = this.nowPlaying && signature === JSON.stringify(this.nowPlaying) ? this.nowPlaying : observed;
+      this.nowPlaying = activity;
+      this.nowPlayingTimer = setTimeout(() => { void poll(); }, NOW_PLAYING_POLL_MS);
+      if (this.publications.size > 0 || this.publishedClockActivity === signature) return;
+      const { showing } = this.state();
+      if (showing?.kind !== "clock") return;
+      const now = new Date();
+      void this.trackPublication(this.publishFrame(undefined, now, 0, activity))
+        .catch((error: unknown) => this.logger?.warn({ error: message(error) }, "Could not refresh the now-playing ticker"));
+    };
+    this.nowPlayingTimer = setTimeout(() => { void poll(); }, NOW_PLAYING_POLL_MS);
   }
 
   publish(panelId?: string, now = new Date(), holdSeconds = 60): Promise<{ decision: SchedulerDecision; panel: Panel | null }> {
-    const work = this.publishFrame(panelId, now, holdSeconds);
+    return this.trackPublication(this.publishFrame(panelId, now, holdSeconds));
+  }
+  private trackPublication<T>(work: Promise<T>): Promise<T> {
     this.publications.add(work);
     void work.then(() => this.publications.delete(work), () => this.publications.delete(work));
     return work;
   }
-  private async publishFrame(panelId: string | undefined, now: Date, holdSeconds: number): Promise<{ decision: SchedulerDecision; panel: Panel | null }> {
+  private async publishFrame(
+    panelId: string | undefined,
+    now: Date,
+    holdSeconds: number,
+    clockActivity?: NowPlaying[],
+  ): Promise<{ decision: SchedulerDecision; panel: Panel | null }> {
     if (this.closed) throw new Error("Runtime is closed");
     const startedAt = performance.now();
     const generation = ++this.generation;
@@ -276,6 +327,9 @@ export class TidbytrRuntime {
     };
     const decision = choosePanel({ panels: candidates, now, state: this.state(), manualPanelId: panelId, policy: this.config.screenPolicy, timeZone: this.config.timezone });
     let panel = candidates.find((panel) => panel.id === decision.selectedPanelId) ?? null;
+    if (clockActivity && (panel?.kind !== "clock" || this.state().showing?.kind !== "clock")) {
+      return { decision: { ...decision, result: "not-shown" }, panel: null };
+    }
     if (!panel) {
       await this.clearDisplay(generation);
       if (!this.closed && generation === this.generation) {
@@ -285,14 +339,14 @@ export class TidbytrRuntime {
       return { decision, panel: null };
     }
     let degradedReason: string | undefined;
-    let frame;
+    let rendered;
     try {
-      frame = await withDeadline(() => this.renderDisplay(panel!, now, this.renderer), 11_000);
-      await validateDisplayFrame(frame);
+      rendered = await withDeadline(() => this.renderDisplay(panel!, now, this.renderer, clockActivity), 11_000);
+      await validateDisplayFrame(rendered.frame);
     } catch (error) {
       if (this.closed || generation !== this.generation) return { decision: { ...decision, result: "not-shown", reason: "Superseded render" }, panel: null };
       this.store.addDecision({ ...decision, result: "not-shown", reason: message(error) });
-      if (panelId) { rollbackHold(); throw error; }
+      if (panelId || clockActivity) { rollbackHold(); throw error; }
       degradedReason = message(error);
       if (!isScreenEnabled({ kind: "clock", source: "clock" }, this.state())) {
         const failedIndex = clockCycleSlotIndex(panel!.kind);
@@ -302,19 +356,29 @@ export class TidbytrRuntime {
         throw error;
       }
       panel = clockPanel(now.toISOString(), this.config.timezone);
-      frame = await this.renderDisplay(panel, now, this.fallback);
+      rendered = await this.renderDisplay(panel, now, this.fallback);
     }
     const selected = panel;
-    const rendered = frame;
+    const { frame, activity } = rendered;
     const scoreInterrupted = !degradedReason && decision.reason === SCORE_CHANGE_INTERRUPT;
+    const isCurrent = () => {
+      const currentTime = new Date(now.getTime() + performance.now() - startedAt);
+      if (this.closed || generation !== this.generation || isExpired(selected, currentTime)) return false;
+      if (!clockActivity) return true;
+      if (this.stopped || this.nowPlaying !== clockActivity) return false;
+      const state = this.state();
+      return state.showing?.kind === "clock" && choosePanel({
+        panels: this.panels(currentTime), now: currentTime, state, policy: this.config.screenPolicy, timeZone: this.config.timezone,
+      }).selectedPanelId === selected.id;
+    };
     const commit = this.commitTail.then(async () => {
-      if (this.closed || generation !== this.generation || isExpired(selected, new Date(now.getTime() + performance.now() - startedAt))) return { decision: { ...decision, result: "not-shown" as const, reason: "Superseded render" }, panel: null };
+      if (!isCurrent()) return { decision: { ...decision, result: "not-shown" as const, reason: "Superseded render" }, panel: null };
       try {
         const hold = this.state().manualHold;
-        const result = await this.transport.push(rendered, {
+        const result = await this.transport.push(frame, {
           apiToken: this.config.tidbytApiToken, deviceId: this.config.tidbytDeviceId,
           installationId: this.config.installationId,
-          isCurrent: () => !this.closed && generation === this.generation && !isExpired(selected, new Date(now.getTime() + performance.now() - startedAt)),
+          isCurrent,
           background: !selected.critical && !scoreInterrupted && !panelId
             && !(decision.reason === LIVE_GAME_DISPLAY && (this.state().showing?.panelId !== selected.id || this.state().showing?.kind !== selected.kind)) && !(hold && Date.parse(hold.until) > now.getTime())
             && !(this.config.screenPolicy.mode === "clock-cycle" && this.state().showing?.panelId !== selected.id),
@@ -322,22 +386,25 @@ export class TidbytrRuntime {
         this.store.setLastPublish(result);
         if (!result.ok) throw new Error(result.message);
         if (this.closed || generation !== this.generation) return { decision: { ...decision, result: "not-shown" as const, reason: "Superseded commit" }, panel: null };
-        await this.publisher.publish(rendered);
+        await this.publisher.publish(frame);
         if (this.closed || generation !== this.generation) return { decision: { ...decision, result: "not-shown" as const, reason: "Superseded commit" }, panel: null };
-        this.store.setPublishedFrame({ panel: selected, renderedAt: rendered.renderedAt,
+        this.store.setPublishedFrame({ panel: selected, renderedAt: frame.renderedAt,
           delivery: "tidbyt-cloud", deviceId: result.deviceId, installationId: result.installationId,
           validUntil: new Date(Math.min(Date.parse(selected.expiresAt), now.getTime() + 60_000)).toISOString(),
-          sha256: createHash("sha256").update(rendered.webp).digest("hex"), degradedReason });
-        let state = recordShown(this.state(), selected, now, this.config.screenPolicy, scoreInterrupted);
-        if (degradedReason && this.config.screenPolicy.mode === "clock-cycle") {
-          const failedKind = candidates.find((candidate) => candidate.id === decision.selectedPanelId)?.kind;
-          const failedIndex = failedKind && decision.reason !== SCORE_CHANGE_INTERRUPT ? clockCycleSlotIndex(failedKind) : -1;
-          if (failedIndex >= 0) state = { ...advanceClockCycle(state, failedIndex),
-            showing: { panelId: selected.id, startedAt: now.toISOString(), version: selected.version ?? "" }, manualHold: null };
+          sha256: createHash("sha256").update(frame.webp).digest("hex"), degradedReason });
+        if (selected.kind === "clock") this.publishedClockActivity = JSON.stringify(activity);
+        if (!clockActivity) {
+          let state = recordShown(this.state(), selected, now, this.config.screenPolicy, scoreInterrupted);
+          if (degradedReason && this.config.screenPolicy.mode === "clock-cycle") {
+            const failedKind = candidates.find((candidate) => candidate.id === decision.selectedPanelId)?.kind;
+            const failedIndex = failedKind && decision.reason !== SCORE_CHANGE_INTERRUPT ? clockCycleSlotIndex(failedKind) : -1;
+            if (failedIndex >= 0) state = { ...advanceClockCycle(state, failedIndex),
+              showing: { panelId: selected.id, startedAt: now.toISOString(), version: selected.version ?? "" }, manualHold: null };
+          }
+          if (panelId && selected.id === panelId && !degradedReason) state = { ...state, manualHold: { panelId, until: new Date(now.getTime() + holdSeconds * 1000).toISOString() } };
+          this.store.setSchedulerState(state);
         }
-        if (panelId && selected.id === panelId && !degradedReason) state = { ...state, manualHold: { panelId, until: new Date(now.getTime() + holdSeconds * 1000).toISOString() } };
-        this.store.setSchedulerState(state);
-        const published: SchedulerDecision = { ...decision, selectedPanelId: selected.id, selectedPanelTitle: selected.title, result: "published", reason: degradedReason ? `Degraded clock fallback: ${degradedReason}` : decision.reason };
+        const published: SchedulerDecision = { ...decision, selectedPanelId: selected.id, selectedPanelTitle: selected.title, result: "published", reason: degradedReason ? `Degraded clock fallback: ${degradedReason}` : clockActivity ? "Now-playing ticker updated" : decision.reason };
         this.store.addDecision(published);
         return { decision: published, panel: selected };
       } catch (error) {

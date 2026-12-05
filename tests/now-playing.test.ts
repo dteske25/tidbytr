@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { clockPanel } from "../src/core/panels.js";
@@ -5,7 +8,10 @@ import { validateDisplayFrame } from "../src/core/publisher.js";
 import { readNowPlaying } from "../src/providers/now-playing.js";
 import { PixletRenderer } from "../src/renderer/pixlet.js";
 import { SharpRenderer } from "../src/renderer/renderer.js";
-import { testConfig } from "./helpers/fakes.js";
+import { DEFAULT_SCREEN_POLICY } from "../src/core/policy.js";
+import { TidbytrRuntime } from "../src/server/runtime.js";
+import { TidbytrStore } from "../src/storage/store.js";
+import { FakeCloudTransport, FakeSportsProvider, FakeWeatherProvider, testConfig } from "./helpers/fakes.js";
 
 const entities = { spotifyEntity: "media_player.spotify", steamEntity: "sensor.steam_now_playing" };
 
@@ -33,6 +39,70 @@ describe("now playing ticker", () => {
       .mockResolvedValueOnce(Response.json({ state: "Portal 2" }));
     await expect(readNowPlaying(entities, "token", fetchEntity)).resolves.toEqual([]);
     await expect(readNowPlaying(entities, "token", fetchEntity)).resolves.toEqual([{ source: "steam", title: "Portal 2" }]);
+  });
+
+  it("refreshes a visible clock when one source changes and leaves a different screen selected", async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
+    const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });
+    const store = new TidbytrStore(":memory:");
+    const transport = new FakeCloudTransport();
+    const renderer = new SharpRenderer();
+    const render = vi.spyOn(renderer, "render");
+    const runtime = new TidbytrRuntime({
+      config, store, transport, renderer,
+      weatherProvider: new FakeWeatherProvider({ forecast: { temperature: 72, shortForecast: "Sunny" }, alerts: [] }),
+      sportsProvider: new FakeSportsProvider({ games: [] }),
+    });
+    const now = new Date("2026-06-28T12:07:00Z");
+    let spotifyState = "playing";
+    let song = "Digital Love";
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+    vi.stubEnv("SUPERVISOR_TOKEN", "token");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url) => String(url).endsWith(entities.spotifyEntity)
+      ? Response.json({ state: spotifyState, attributes: { media_title: song } })
+      : Response.json({ state: "Portal 2" })));
+    try {
+      runtime.startScheduler();
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.panel.kind).toBe("clock"));
+      const initialState = store.getSchedulerState(null);
+      const initialRenderTime = store.getPublishedFrame()?.renderedAt;
+      expect(render.mock.lastCall?.[3]).toEqual([
+        { source: "spotify", title: song, artist: "" },
+        { source: "steam", title: "Portal 2" },
+      ]);
+
+      spotifyState = "paused";
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(store.getPublishedFrame()?.renderedAt).not.toBe(initialRenderTime));
+      expect(store.getSchedulerState(null)).toEqual(initialState);
+      expect(render.mock.lastCall?.[3]).toEqual([{ source: "steam", title: "Portal 2" }]);
+      expect(transport.calls.at(-1)?.options.background).toBe(true);
+
+      const pushes = transport.calls.length;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(transport.calls).toHaveLength(pushes);
+
+      await runtime.publish("forecast");
+      const forecastPushes = transport.calls.length;
+      expect(store.getPublishedFrame()?.panel.kind).toBe("forecast");
+      spotifyState = "playing";
+      song = "Aerodynamic";
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(transport.calls).toHaveLength(forecastPushes);
+      expect(store.getPublishedFrame()?.panel.kind).toBe("forecast");
+      await runtime.publish("clock");
+      expect(render.mock.lastCall?.[3]).toEqual([
+        { source: "spotify", title: song, artist: "" },
+        { source: "steam", title: "Portal 2" },
+      ]);
+    } finally {
+      await runtime.close();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
 
   it("keeps the clock still and animates both sources within the bottom seven rows", async () => {
