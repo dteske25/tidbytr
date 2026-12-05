@@ -1,5 +1,5 @@
 name: Tidbytr
-version: 0.12.3
+version: 0.13.0
 slug: tidbytr
 description: Tidbyt stock-firmware app with priority weather, sports, and manual controls.
 url: https://github.com/dteske25/tidbytr
@@ -10,6 +10,7 @@ startup: application
 boot: auto
 init: false
 ingress: true
+homeassistant_api: true
 ingress_port: 8787
 panel_icon: mdi:led-strip
 ports:

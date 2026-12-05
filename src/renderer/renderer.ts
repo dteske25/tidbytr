@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import type { FrameBundle, Panel, RuntimeConfig } from "../core/types.js";
+import type { FrameBundle, NowPlaying, Panel, RuntimeConfig } from "../core/types.js";
 import type { SportsGame, WeatherAlert } from "../core/panels.js";
 import { renderScoreboard } from "./scoreboard.js";
 import { clockDisplay, babyAgeDisplay } from "./local-screens.js";
@@ -7,15 +7,16 @@ import { starfieldFrames, STARFIELD_DELAY_MS } from "./starfield.js";
 import { weatherDisplay, WEATHER_FRAME_COUNT, WEATHER_FRAME_DELAY_MS, type ForecastDisplayInput } from "./weather.js";
 import { COLORS, PixelCanvas, type Rgba } from "./canvas.js";
 import { glyphWidth } from "./pixelFont.js";
+import { tickerFrames } from "./now-playing.js";
 import type { DisplayRenderer } from "./types.js";
 
 export class SharpRenderer implements DisplayRenderer {
-  async render(panel: Panel, now: Date, config: RuntimeConfig): Promise<FrameBundle> {
-    return renderPanel(panel, now, config.timezone);
+  async render(panel: Panel, now: Date, config: RuntimeConfig, nowPlaying?: readonly NowPlaying[]): Promise<FrameBundle> {
+    return renderPanel(panel, now, config.timezone, nowPlaying);
   }
 }
 
-export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UTC"): Promise<FrameBundle> {
+export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UTC", nowPlaying: readonly NowPlaying[] = []): Promise<FrameBundle> {
   const canvas = new PixelCanvas(COLORS.black);
   let canvases = [canvas];
   let frameDelay = WEATHER_FRAME_DELAY_MS;
@@ -80,16 +81,10 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
       renderFallback(canvas, panel.title);
   }
 
-  const webp = await sharp(Buffer.concat(canvases.map((page) => page.raw())), {
-    raw: {
-      width: 64,
-      height: 32 * canvases.length,
-      pageHeight: 32,
-      channels: 4,
-    },
-  })
-    .webp({ lossless: true, quality: 100, loop: 0, delay: Array(canvases.length).fill(frameDelay) })
-    .toBuffer();
+  const { frames, delays } = panel.kind === "clock" && nowPlaying.length
+    ? tickerFrames(canvas.raw(), nowPlaying)
+    : { frames: canvases.map((page) => page.raw()), delays: Array(canvases.length).fill(frameDelay) };
+  const webp = await encodeDisplayFrames(frames, delays);
 
   return {
     panelId: panel.id,
@@ -100,6 +95,20 @@ export async function renderPanel(panel: Panel, now = new Date(), timeZone = "UT
     webp,
     renderedAt: now.toISOString(),
   };
+}
+
+export function encodeDisplayFrames(frames: Buffer[], delays: number[]): Promise<Buffer> {
+  return sharp(Buffer.concat(frames), {
+    raw: {
+      width: 64,
+      height: 32 * frames.length,
+      pageHeight: 32,
+      channels: 4,
+    },
+  })
+    .webp({ lossless: true, quality: 100, loop: 0, delay: delays })
+    .toBuffer();
+
 }
 
 function renderClock(canvas: PixelCanvas, now: Date, timezone = "UTC"): void {

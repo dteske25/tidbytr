@@ -40,6 +40,10 @@ export const homeAssistantOptionsSchema = z.object({
   babyBirthDate: z.string().trim().refine((value) => value === "" || validBirthDate(value), "Expected a real birth date in YYYY-MM-DD format (1900 or later)").default(""),
   babyName: z.string().trim().max(40).default(""),
   starfieldEnabled: z.boolean().default(true),
+  nowPlaying: z.object({
+    spotifyEntity: z.string().trim().max(255).regex(/^(?:media_player\.[a-z0-9_]+)?$/, "Enter a media_player entity ID").default(""),
+    steamEntity: z.string().trim().max(255).regex(/^(?:sensor\.[a-z0-9_]+)?$/, "Enter a sensor entity ID").default(""),
+  }).optional(),
   screenPolicy: screenPolicySchema,
   timezone: z.string().refine((value) => {
     try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; } catch { return false; }
