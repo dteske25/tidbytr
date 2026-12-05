@@ -5,7 +5,7 @@ import { glyphFor } from "./pixelFont.js";
 export const WEATHER_PALETTE: Record<string, string> = {
   s: "#FFD15C", o: "#EFA43B", w: "#E4EDF5", c: "#A6BBD0",
   d: "#708CA8", b: "#65BFFF", m: "#D7E7FF",
-  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", h: "#F6BB4C", p: "#4D9DD8",
+  a: "#AE772B", r: "#37739F", n: "#384D64", t: "#F5F4ED", p: "#4D9DD8",
 };
 export const WEATHER_FRAME_DELAY_MS = 125;
 export const WEATHER_FRAME_COUNT = 16;
@@ -226,7 +226,7 @@ function lightning(stamp: ReturnType<typeof iconStamper>, step: number, bolt: st
 const forecastCloud = ["...ccccc....", "..cwwwwwc...", ".cwwwwwwwcc.", "cwwwwwwwwwwc", ".dddddddddd."];
 const currentSun = [
   "......y......",
-  ".y....s....y.",
+  ".z....s....z.",
   "..s.......s..",
   ".....sss.....",
   "....sssss....",
@@ -236,12 +236,12 @@ const currentSun = [
   "....sssss....",
   ".....ooo.....",
   "..s.......s..",
-  ".y....s....y.",
+  ".z....s....z.",
   "......y......",
 ];
 const currentPartlySun = [
   ".....y.....",
-  ".y...s...y.",
+  ".z...s...z.",
   "..s.....s..",
   "....sss....",
   "...sssss...",
@@ -253,26 +253,28 @@ const currentPartlySun = [
 ];
 const forecastSun = [
   "...yy...",
-  ".y....y.",
+  ".z....z.",
   "...ss...",
   "y.ssss.y",
   "y.ssss.y",
   "...oo...",
-  ".y....y.",
+  ".z....z.",
   "...yy...",
 ];
 const forecastPartlySun = [
   "...y....",
-  ".y...y..",
+  ".z...z..",
   "..sss...",
   "y.sss...",
   "..oss...",
-  ".y...y..",
+  ".z...z..",
 ];
 
 function sunlight(rows: string[], step: number): string[] {
-  const ray = step < 4 || step >= 12 ? "s" : step < 6 || step >= 10 ? "h" : "o";
-  return rows.map((row) => row.replaceAll("y", ray));
+  // Blink the cardinal and diagonal tips on different beats. The disc stays lit.
+  const beat = Math.floor(step / 4);
+  return rows.map((row) =>
+    row.replaceAll("y", beat === 3 ? "." : "s").replaceAll("z", beat === 1 ? "." : "s"));
 }
 const forecastMoon = ["...mmm...", "..mm.....", ".mm......", ".mm......", ".mmm.....", "..mmmm...", "...mmm..."];
 

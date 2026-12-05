@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- Blink alternating sun rays on the current and three-day forecast screens.
+
 ## 0.12.2
 
 - Arrange the three-day weather forecast in centered columns with amber highs and blue lows.

@@ -83,17 +83,29 @@ describe("weather display semantics", () => {
       expect(new Set(frames.map((frame) => frame.slice(0, cloudBottom - 1).join(""))).size).toBe(1);
     }
   });
-  it.each(["Sunny", "Partly Cloudy"])("animates only the tips of the rays for %s", (shortForecast) => {
+  it.each(["Sunny", "Partly Cloudy"])("blinks two groups of ray tips for %s", (shortForecast) => {
     const display = weatherDisplay({ shortForecast, days: [{ date: "2026-06-28", shortForecast }] });
     for (const frames of [display.iconFrames, display.days[0]!.iconFrames]) {
-      const sprites = frames.map((frame) => frame.join(""));
-      expect(new Set(sprites.map((sprite) => sprite.replace(/[soh]/g, "x"))).size).toBe(1);
-      expect(new Set(sprites).size).toBe(3);
-      const bright = sprites[0]!;
-      const pulse = sprites.find((sprite) => sprite.includes("h"))!;
-      const dim = sprites.find((sprite) => sprite !== bright && !sprite.includes("h"))!;
-      expect(pulse.replaceAll("h", "s")).toBe(bright);
-      expect(pulse.replaceAll("h", "o")).toBe(dim);
+      const pixels = frames.map((frame) => frame.join(""));
+      const full = pixels[0]!;
+      const first = pixels[4]!;
+      const second = pixels[12]!;
+      expect(pixels.slice(0, 4)).toEqual(Array(4).fill(full));
+      expect(pixels.slice(4, 8)).toEqual(Array(4).fill(first));
+      expect(pixels.slice(8, 12)).toEqual(Array(4).fill(full));
+      expect(pixels.slice(12)).toEqual(Array(4).fill(second));
+
+      const omitted = (frame: string) => new Set([...full].flatMap((pixel, index) => {
+        if (frame[index] === pixel) return [];
+        expect(pixel).toBe("s");
+        expect(frame[index]).toBe(".");
+        return [index];
+      }));
+      const firstTips = omitted(first);
+      const secondTips = omitted(second);
+      expect(firstTips.size).toBeGreaterThan(0);
+      expect(secondTips.size).toBeGreaterThan(0);
+      expect([...firstTips].every((index) => !secondTips.has(index))).toBe(true);
     }
   });
   it("preserves uncertainty in concise labels and differentiates day/night and precipitation", () => {
