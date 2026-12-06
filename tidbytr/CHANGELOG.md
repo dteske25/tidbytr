@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Update production and development dependencies and pnpm.
+- Fix the duration field when switching from the clock-led cycle to priority scheduling.
+
 ## 0.13.0
 
 - Add an optional Spotify and Steam now-playing ticker to the clock through Home Assistant. Refresh the ticker when activity changes during a clock slot.
