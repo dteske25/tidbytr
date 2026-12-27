@@ -146,3 +146,11 @@ Renderer changes use the [64×32 display-design skill](.agents/skills/64x32-disp
 `pnpm render:weather` regenerates native PNG/WebP, GIF previews, contact sheets, and motion filmstrips for both renderers. Physical-device playback still requires validation.
 
 See [operational documentation](tidbytr/DOCS.md) and [changelog](tidbytr/CHANGELOG.md).
+
+## Dashboard previews
+
+Cloudflare Pages automatically builds non-main branches on tidbytr-review.
+Run `pnpm build:web && node preview/build.mjs` to reproduce a preview.
+Serve `dist/web` with a static HTTP server. The preview uses generated sample
+frames and read-only responses. It requires no Home Assistant or Tidbyt credentials.
+The add-on package omits this preview script.
