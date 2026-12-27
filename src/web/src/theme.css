@@ -8,6 +8,9 @@
   --color-brand: #990909;
   --color-on-brand: #ffffff;
   --color-accent: #ed5146;
+  --color-focus: #ff7667;
+  --color-glow: color-mix(in srgb, var(--color-brand) 29%, transparent);
+  --layout-max: 76.25rem;
   --color-border: #49373d;
   --color-control-border: #856b74;
   --color-success: #92cda5;
