@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- Add contributor workflows and automated checks for architectural boundaries and tested behavior. Display and dashboard behavior are unchanged.
+
 ## 0.13.0
 
 - Add an optional Spotify and Steam now-playing ticker to the clock through Home Assistant. Refresh the ticker when activity changes during a clock slot.

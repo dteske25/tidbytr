@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe("dashboard", () => {
-  it("loads through Ingress, previews without pushing, and handles manual display, skip and snooze", async () => {
+  it("MANAGE-01.1 loads through Ingress, previews without pushing, and handles manual display, skip and snooze", async () => {
     const { user, requests, status, fetch } = dashboard();
     status.display.currentPanel = clock;
     status.display.currentFrame = { panelId: clock.id, renderedAt: now };
@@ -196,7 +196,7 @@ describe("dashboard", () => {
     expect(screen.getByText("No activity yet.")).toBeTruthy();
   });
 
-  it("shows a cloud delivery failure separately from an offline dashboard", async () => {
+  it("ACCESS-01.3 shows a cloud delivery failure separately from an offline dashboard", async () => {
     const { status } = dashboard();
     status.display.lastPublish = {
       ok: false, status: 503, message: "Service unavailable", attemptCount: 3,
@@ -230,7 +230,7 @@ describe("dashboard", () => {
     expect(screen.getByText("No panel")).toBeTruthy();
   });
 
-  it("saves screen preferences, Spotify and Steam settings, and favorite teams", async () => {
+  it("MANAGE-01.5 saves screen preferences, Spotify and Steam settings, and favorite teams", async () => {
     const { user, requests } = dashboard();
     openDashboard("#screens");
     await screen.findByRole("heading", { name: "Screens", level: 1 });
@@ -253,7 +253,7 @@ describe("dashboard", () => {
     expect(requests[2]?.body.favoriteTeams).toHaveLength(8);
   });
 
-  it("adds, edits, and removes child profiles", async () => {
+  it("MANAGE-01.3 adds, edits, and removes child profiles", async () => {
     const { user, requests } = dashboard();
     openDashboard("#screens");
     await screen.findByRole("heading", { name: "Screens", level: 1 });
@@ -292,7 +292,7 @@ describe("dashboard", () => {
     expect(add.disabled).toBe(false);
   });
 
-  it("saves clock-led and priority rotation options and turns quiet hours on and off", async () => {
+  it("MANAGE-01.4 saves clock-led and priority rotation options and turns quiet hours on and off", async () => {
     const { user, requests } = dashboard();
     openDashboard("#settings");
     await screen.findByRole("heading", { name: "Settings", level: 1 });

@@ -57,7 +57,7 @@ describe("now playing ticker", () => {
     expect(fetchEntity).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes a visible clock when one source changes and leaves a different screen selected", async () => {
+  it("FEED-01.4 refreshes a visible clock when one source changes and leaves a different screen selected", async () => {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "tidbytr-now-playing-"));
     const config = testConfig({ dataDir, timezone: "UTC", nowPlaying: entities, screenPolicy: DEFAULT_SCREEN_POLICY });
     const store = new TidbytrStore(":memory:");
@@ -192,7 +192,7 @@ describe("now playing ticker", () => {
     const sourceColors = new Set<string>();
     const tickerText = new Set<string>();
     for (let offset = 0; offset < data.length; offset += pageBytes) {
-      expect(data.subarray(offset, offset + clockBytes)).toEqual(normalPixels.subarray(0, clockBytes));
+      expect(data.subarray(offset, offset + clockBytes).equals(normalPixels.subarray(0, clockBytes))).toBe(true);
       const sourcePixel = offset + (28 * 64 + 3) * 4;
       sourceColors.add(data.subarray(sourcePixel, sourcePixel + 3).toString("hex"));
       const textPixel = offset + (25 * 64 + 9) * 4;
@@ -209,7 +209,7 @@ describe("now playing ticker", () => {
     const pixletPixels = await sharp(pixletClock.pathname).ensureAlpha().raw().toBuffer();
     const animatedPixels = await sharp(pixletFrame.webp, { animated: true }).ensureAlpha().raw().toBuffer();
     for (let offset = 0; offset < animatedPixels.length; offset += pageBytes) {
-      expect(animatedPixels.subarray(offset, offset + clockBytes)).toEqual(pixletPixels.subarray(0, clockBytes));
+      expect(animatedPixels.subarray(offset, offset + clockBytes).equals(pixletPixels.subarray(0, clockBytes))).toBe(true);
     }
   });
 });

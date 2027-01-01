@@ -178,7 +178,7 @@ describe("reliable display lifecycle", () => {
     expect(status.display.currentFrame?.renderedAt).toBe(after(24 * 3600).toISOString());
   });
 
-  it("immediately applies snooze and consumes skip after one successful replacement", async () => {
+  it("ROTATE-01.3 immediately applies snooze and consumes skip after one successful replacement", async () => {
     const runtime = makeRuntime();
     await runtime.refreshSources(now);
     await runtime.publish("forecast", now);
@@ -224,7 +224,7 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.getPublishedPreview())!.length).toBeGreaterThan(20);
   });
 
-  it("expires manual holds and lets critical alerts interrupt them", async () => {
+  it("ROTATE-01.1 expires manual holds and lets critical alerts interrupt them", async () => {
     const snapshot = { ...weather, alerts: [] as typeof warning[] };
     const runtime = makeRuntime({ weatherProvider: new FakeWeatherProvider(snapshot) });
     await runtime.refreshSources(now);
@@ -308,7 +308,7 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.publish(undefined, after(2))).panel?.id).toBe("starfield");
   });
 
-  it("preserves a live game's score through feed changes that swap the team and the opponent", async () => {
+  it("FEED-01.3 preserves a live game's score through feed changes that swap the team and the opponent", async () => {
     const store = new TidbytrStore(":memory:");
     const sports = { games: [{ id: "game", team: "KC", opponent: "DEN", status: "live" as const,
       startsAt: now.toISOString(), teamScore: 3, opponentScore: 7 }] };
@@ -415,7 +415,7 @@ describe("reliable display lifecycle", () => {
     expect((await runtime.getStatus()).sourceHealth.find((source) => source.id === "local")?.status).toBe("disabled");
   });
 
-  it("restores dashboard overrides and applies quiet-hours edits after saved controls", async () => {
+  it("ROTATE-01.2 restores dashboard overrides and applies quiet-hours edits after saved controls", async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "tidbytr-config-"));
     const config = testConfig({ dataDir });
     const runtime = makeRuntime({ config, store: undefined });
@@ -508,7 +508,7 @@ describe("priority policy over time", () => {
 });
 
 describe("isolated providers and frame validation", () => {
-  it("retains a successful warning when forecast fails and accepts zero Fahrenheit", async () => {
+  it("FEED-01.1 retains a successful warning when forecast fails and accepts zero Fahrenheit", async () => {
     let forecastFails = true;
     const provider = new NwsProvider({ latitude: 39, longitude: -94, userAgent: "test", timeoutMs: 20, fetchImpl: async (url) => {
       if (String(url).includes("/points/")) return Response.json({ properties: { forecast: "https://example.test/forecast", forecastZone: "https://example.test/zones/Z" } });
@@ -522,7 +522,7 @@ describe("isolated providers and frame validation", () => {
     expect((await provider.getSnapshot(after(60))).snapshot.forecast?.temperature).toBe(0);
   });
 
-  it("keeps a successful league when another league fails", async () => {
+  it("FEED-01.2 keeps a successful league when another league fails", async () => {
     const provider = new EspnSportsProvider({ favoriteTeams: ["KC"], fetchImpl: async (url) => String(url).includes("/nba/") ? new Response("no", { status: 503 }) : Response.json({ events: String(url).includes("/nfl/") ? [{ id: "game", date: now.toISOString(), status: { type: { state: "in" } }, competitions: [{ competitors: [{ team: { abbreviation: "KC" } }, { team: { abbreviation: "DEN" } }] }] }] : [] }) });
     const result = await provider.getSnapshot(now);
     expect(result.health.status).toBe("degraded");
