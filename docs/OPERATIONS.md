@@ -1,0 +1,7 @@
+# Build, preview and recover
+
+GitHub Verify runs on pushes and PRs with read-only repository access. Preserve the pinned Pixlet checksum check, coverage upload and amd64 and arm64 Docker builds. Follow [testing](playbook/testing.md) and [README](../README.md) for setup. Each bump requires pnpm package:addon because the Home Assistant Docker context contains only tidbytr/. Check the archive before delivery.
+
+Cloudflare Pages owns the read-only preview. In a separate build directory run pnpm build:web then node preview/build.mjs. Serve dist/web statically. Never run that script over an add-on or API test build because its fixture paths collide with Fastify routes. Check the commit on the deployment, banner, sample weather and clock, keyboard focus, mobile layout and blocked writes. Keep credentials and bindings out of previews. Parallel CI and hosting checks do not prove a merge gate. Daric checks the final SHA and merges.
+
+Home Assistant owns installation, Ingress and persistent /data. Keep standalone operation on a trusted network. Protect Supervisor and device credentials, location and child data. Check source health, scheduler decisions, logs and cloud acceptance separately. For installation failure restore the previous backed-up add-on and data together. For a faulty release publish a corrected version from a verified checkout. Production access and manual data changes require explicit authorization.

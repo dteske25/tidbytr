@@ -21,7 +21,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("validates config updates", async () => {
+  it("ACCESS-01.2 validates config updates", async () => {
     const app = await makeApp();
     const bad = await app.inject({
       method: "PUT",
@@ -77,7 +77,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("toggles screens independently, blocks manual display, and keeps saved content", async () => {
+  it("MANAGE-01.2 toggles screens independently, blocks manual display, and keeps saved content", async () => {
     const app = await makeApp({ starfieldEnabled: true, children: [{ id: "child", name: "Sam", birthDate: "2026-01-05", style: "neutral" }] });
     const toggle = (kind: string, enabled: boolean) => app.inject({ method: "POST", url: "/api/actions/screen", payload: { kind, enabled } });
     try {
@@ -134,7 +134,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("records scheduled render failures and publishes a degraded clock", async () => {
+  it("DISPLAY-01.3 records scheduled render failures and publishes a degraded clock", async () => {
     const app = await makeApp({ schedulerIntervalSeconds: 15 }, new FailingRenderer("render timeout"));
 
     await waitFor(async () => {
@@ -147,7 +147,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("serves a passive accepted-screen preview without claiming device connectivity", async () => {
+  it("DISPLAY-01.1 serves a passive accepted-screen preview without claiming device connectivity", async () => {
     const app = await makeApp();
     await app.runtime.publish("clock");
     const preview = await app.inject({ method: "GET", url: "/api/display/current.webp" });
@@ -159,7 +159,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("omits the API token and preserves it through config round trips", async () => {
+  it("ACCESS-01.1 omits the API token and preserves it through config round trips", async () => {
     const app = await makeApp();
     const config = (await app.inject({ method: "GET", url: "/api/config" })).json();
     expect(config).not.toHaveProperty("tidbytApiToken");
@@ -172,7 +172,7 @@ describe("api", () => {
     await app.close();
   });
 
-  it("keeps the previous current frame when a later publish fails", async () => {
+  it("DISPLAY-01.2 keeps the previous current frame when a later publish fails", async () => {
     const renderer = new FlakyRenderer();
     const app = await makeApp({}, renderer);
 

@@ -1,6 +1,6 @@
 {
   "name": "tidbytr",
-  "version": "0.13.0",
+  "version": "0.13.2",
   "private": true,
   "type": "module",
   "description": "Tidbyt stock-firmware API app with a local scheduler and Home Assistant add-on.",
@@ -20,7 +20,9 @@
     "render:fixtures": "tsx scripts/render-panel-fixtures.ts",
     "verify": "pnpm typecheck && pnpm test && pnpm build",
     "package:addon": "node scripts/package-addon.mjs",
-    "verify:release": "node scripts/require-pixlet.mjs && pnpm typecheck && pnpm test:coverage && pnpm build && node scripts/package-addon.mjs --check",
+    "check:architecture": "tsc -p tooling && node tooling/architecture.mjs",
+    "check:capabilities": "node --test tooling/verification.test.mjs && node tooling/verify.ts",
+    "verify:release": "node scripts/require-pixlet.mjs && pnpm typecheck && pnpm check:architecture && pnpm check:capabilities && pnpm build && node scripts/package-addon.mjs --check",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
@@ -38,12 +40,14 @@
     "@playwright/test": "^1.61.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.0.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/coverage-v8": "4.1.9",
     "jsdom": "^29.1.1",
+    "markdown-it": "^15.3.0",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3",
     "vite": "^8.1.0",
