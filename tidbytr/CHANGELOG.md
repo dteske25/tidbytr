@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.3
+
+- Adopt Teske Design across the dashboard, with local Geist fonts, larger touch controls, clearer delivery and preview states, and keyboard navigation. The 64×32 display output is unchanged.
+
 ## 0.13.2
 
 - Add contributor workflows and automated checks for architectural boundaries and tested behavior. Display and dashboard behavior are unchanged.

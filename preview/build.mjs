@@ -31,7 +31,7 @@ await writeFile(new URL("api/panels.json", dir), JSON.stringify({ panels }));
 const index = new URL("index.html", dir);
 const page = await readFile(index, "utf8");
 await writeFile(index, page.replace("<body>", `<body>
-  <div style="text-align:center;padding:12px">Read-only preview with sample data. No display is connected.</div>
+  <div class="preview-banner">Read-only preview with sample data. No display is connected.</div>
   <script>
     const request = window.fetch.bind(window);
     window.fetch = (url, options) => options?.method && options.method !== "GET"

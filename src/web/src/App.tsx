@@ -1,4 +1,4 @@
-import { Activity, ChevronRight, CloudSun, Gamepad2, Layers3, Monitor, Play, Settings, SkipForward, Sparkles, Timer } from "lucide-react";
+import { Activity, ChevronRight, Eye, ListStart, Radio, ImageOff, CloudSun, Gamepad2, Layers3, Monitor, Play, Settings, SkipForward, Sparkles, Timer } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { COLLEGE_TEAMS } from "../../core/college-teams.js";
 import { SCREENS, SCREEN_GROUPS } from "../../core/screens.js";
@@ -80,28 +80,31 @@ export function App() {
     : status.display.lastPublish ? "Delivery issue" : "Waiting for delivery";
 
   return <div className="app-shell">
+    <a className="skip" href="#content" onClick={(event) => { event.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
     <header className="topbar">
-      <div className="brand"><span className="brand-mark"><Monitor size={20} /></span>Tidbytr</div>
+      <div className="brand"><svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <path fill="currentColor" d="M0 2h8v7H0zm10 0h8v7h-8zm10 0h8v7h-8zM10 11h8v7h-8zm0 9h8v7h-8z" />
+      </svg>Tidbytr</div>
+      <nav className="navigation" aria-label="Dashboard">
+        {pages.map(({ name, icon: Icon }) => <a key={name} href={`#${name.toLowerCase()}`} aria-current={page === name ? "page" : undefined}>
+          <Icon size={17} />{name}
+        </a>)}
+      </nav>
       <a className={`connection ${status?.display.apiAccepted && !offline ? "connected" : ""}`} href="#diagnostics">
         <span aria-hidden="true" />{offline ? "Dashboard offline" : status ? delivery : "Connecting"}
       </a>
     </header>
-    <nav className="navigation" aria-label="Dashboard">
-      {pages.map(({ name, icon: Icon }) => <a key={name} href={`#${name.toLowerCase()}`} aria-current={page === name ? "page" : undefined}>
-        <Icon size={17} />{name}
-      </a>)}
-    </nav>
 
-    <main className="workspace">
-      {error && <p className="notice error" role="alert">{error}</p>}
-      {offline && <div className="notice" role="status">Couldn’t reach Tidbytr. <button onClick={() => void refresh()}>Try again</button></div>}
+    <main className="workspace" id="content" tabIndex={-1} aria-busy={busy}>
+      {error && <p className="notice" data-tone="error" role="alert">{error}</p>}
+      {offline && <div className="notice" data-tone="warning" role="status">Couldn’t reach Tidbytr. <button onClick={() => void refresh()}>Try again</button></div>}
       {!status && !offline && <p role="status">Loading dashboard…</p>}
       {status && <>
         {page === "Display" && <section aria-labelledby="display-title">
-          <div className="page-title"><h1 id="display-title">Display</h1></div>
+          <div className="page-title"><h1 id="display-title">Display</h1><p>Review the last frame and preview what to send next.</p></div>
           <div className="display-grid">
             <section className="card display-card" aria-labelledby="sent-title">
-              <div className="card-heading"><h2 id="sent-title">Last sent</h2>{status.display.currentFrame && <span>{time(status.display.currentFrame.renderedAt, status.config.timezone)}</span>}</div>
+              <div className="card-heading"><h2 id="sent-title"><Radio size={18} aria-hidden="true" />Last sent</h2>{status.display.currentFrame && <span>{time(status.display.currentFrame.renderedAt, status.config.timezone)}</span>}</div>
               <p className="screen-title">{status.display.currentPanel?.title ?? "No screen sent yet"}</p>
               <ScreenImage src={status.display.currentFrame ? apiUrl(`display/current.webp?v=${encodeURIComponent(status.display.currentFrame.renderedAt)}`) : undefined}
                 alt="Last image accepted by the Tidbyt API" empty="Sent screens appear here" />
@@ -123,7 +126,7 @@ export function App() {
               {status.display.degradedReason && <p className="action-note" role="status">Fallback display · {status.display.degradedReason}</p>}
             </section>
             <section className="card display-card" aria-labelledby="preview-title">
-              <div className="card-heading"><h2 id="preview-title">Preview</h2><span>Local only</span></div>
+              <div className="card-heading"><h2 id="preview-title"><Eye size={18} aria-hidden="true" />Preview</h2><span>Local only</span></div>
               <select className="screen-picker" aria-label="Screen to preview" value={selected?.id ?? ""} onChange={(event) => setSelectedId(event.target.value)}>
                 <option value="">Choose a screen</option>
                 {panels.map((panel) => <option key={panel.id} value={panel.id}>{panel.title}</option>)}
@@ -136,7 +139,7 @@ export function App() {
             </section>
           </div>
           <section className="card up-next" aria-labelledby="next-title">
-            <div><h2 id="next-title">Up next</h2><p>{!status.scheduler.nextPanel ? "No screen scheduled"
+            <ListStart size={21} aria-hidden="true" /><div><h2 id="next-title">Up next</h2><p>{!status.scheduler.nextPanel ? "No screen scheduled"
               : status.scheduler.nextPanel.id === status.display.currentPanel?.id && status.scheduler.nextPanel.kind === status.display.currentPanel?.kind
                 ? `Continuing ${status.scheduler.nextPanel.title}` : status.scheduler.nextPanel.title}</p></div>
             <button disabled={!panels.some(({ id }) => id === status.scheduler.nextPanel?.id)} onClick={() => setSelectedId(status.scheduler.nextPanel?.id ?? "")}>Preview next<ChevronRight size={16} /></button>
@@ -187,7 +190,7 @@ function ScreenImage({ src, alt, empty }: { src?: string; alt: string; empty: st
   const [failed, setFailed] = useState("");
   return <div className="screen-image">
     {src && failed !== src ? <img src={src} alt={alt} onError={() => setFailed(src)} />
-      : <span>{src ? "Image unavailable" : empty}</span>}
+      : <span className="empty-state">{src ? <ImageOff aria-hidden="true" /> : <Monitor aria-hidden="true" />}{src ? "Image unavailable" : empty}</span>}
   </div>;
 }
 
@@ -297,6 +300,7 @@ function Diagnostics({ status }: { status: TidbytrStatus }) {
         </dl>
       </section>
       <section className="card settings-card"><h2>Sources</h2>
+        {!status.sourceHealth.length && <p>No source reports yet.</p>}
         <dl>{status.sourceHealth.map(({ id, label, status, detail }) => <div key={id}><dt>{label}</dt><dd>{status}{detail ? ` · ${detail}` : ""}</dd></div>)}</dl>
       </section>
     </div>

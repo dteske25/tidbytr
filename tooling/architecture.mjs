@@ -11,7 +11,7 @@ const layers = {
 };
 
 export function architecture() {
-  const graph = analyze({ roots: ["src"], assets: [".html", ".css", ".star"], forbidden: [] });
+  const graph = analyze({ roots: ["src"], assets: [".html", ".css", ".star", ".woff2", ".txt"], forbidden: [] });
   const edges = new Set();
   for (const [file, imports] of Object.entries(graph.edges)) {
     const from = file.split("/")[1];

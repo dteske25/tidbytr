@@ -16,10 +16,10 @@ export function ChildrenForm({ config, onSave }: { config: SanitizedConfig; onSa
       <label className="policy-row">Style <select aria-label={`Child ${index + 1} style`} value={child.style} onChange={(event) => update(child.id, { style: event.target.value as ChildProfile["style"] })}>
         <option value="boy">Boy · Blue</option><option value="girl">Girl · Pink</option><option value="neutral">Neutral · Green</option>
       </select></label>
-      <button className="outline-action" type="button" aria-label={`Remove child ${index + 1}`} onClick={() => setChildren((current) => current.filter((entry) => entry.id !== child.id))}>Remove child</button>
+      <button className="destructive" type="button" aria-label={`Remove child ${index + 1}`} onClick={() => setChildren((current) => current.filter((entry) => entry.id !== child.id))}>Remove child</button>
     </fieldset>)}
     {children.length === 0 ? <p>No age screens configured.</p> : null}
     <button className="outline-action" type="button" disabled={children.length >= 20} onClick={() => setChildren((current) => [...current, { id: crypto.randomUUID?.() ?? `child-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, name: "", birthDate: "", style: "neutral" }])}>Add child</button>
-    <button className="outline-action" type="submit">Save profiles</button>
+    <button className="primary" type="submit">Save profiles</button>
   </form>;
 }
