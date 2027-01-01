@@ -1,0 +1,22 @@
+:root {
+  --duration-press: 80ms;
+  --duration-hover: 100ms;
+  --duration-selection: 150ms;
+  --duration-menu: 160ms;
+  --duration-dialog: 200ms;
+  --duration-panel: 220ms;
+  --duration-view: 250ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-press: 0ms;
+    --duration-hover: 0ms;
+    --duration-selection: 0ms;
+    --duration-menu: 0ms;
+    --duration-dialog: 0ms;
+    --duration-panel: 0ms;
+    --duration-view: 0ms;
+  }
+}

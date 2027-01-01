@@ -1,0 +1,6 @@
+:root {
+  --shadow-canvas: none;
+  --shadow-base: inset 0 1px #ffffff08;
+  --shadow-raised: var(--shadow-base), 0 2px 6px #0002;
+  --shadow-floating: var(--shadow-raised), 0 16px 44px #0003;
+}

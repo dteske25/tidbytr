@@ -81,6 +81,20 @@ afterEach(() => {
 });
 
 describe("dashboard", () => {
+  it("MANAGE-02.1 skips to the current view without changing routes or sending an empty preview", async () => {
+    const { user, requests } = dashboard();
+    openDashboard("#display");
+    await screen.findByRole("heading", { name: "Display", level: 1 });
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Skip to content" }));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(window.location.hash).toBe("#display");
+    expect(screen.getByRole("link", { name: "Display" }).getAttribute("aria-current")).toBe("page");
+    expect((screen.getByRole("button", { name: "Show on Tidbyt" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(requests).toEqual([]);
+  });
+
   it("MANAGE-01.1 loads through Ingress, previews without pushing, and handles manual display, skip and snooze", async () => {
     const { user, requests, status, fetch } = dashboard();
     status.display.currentPanel = clock;

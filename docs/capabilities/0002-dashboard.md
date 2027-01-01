@@ -23,3 +23,7 @@ An operator admitted through Home Assistant Ingress manages the household instal
 - MANAGE-01.3 The system adds, edits, and removes child profiles.
 - MANAGE-01.4 The system saves clock-led and priority rotation options and turns quiet hours on and off.
 - MANAGE-01.5 The system saves screen preferences, Spotify and Steam settings, and favorite teams.
+
+## MANAGE-02 [active] Navigate the dashboard with a keyboard
+
+- MANAGE-02.1 A keyboard user can skip navigation to the current view without changing the Ingress route. The current destination is marked and an empty preview cannot be sent.
